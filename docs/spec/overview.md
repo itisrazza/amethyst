@@ -70,3 +70,4 @@ This specification is a work in progress. Sections marked `[TBD]` are not yet de
 - [Destructuring](destructuring.md)
 - [Literals](literals.md)
 - [Attribute Macros](attribute-macros.md) *(deferred)*
+- [Formatting](formatting.md) *(deferred — `am fmt` not yet implemented)*

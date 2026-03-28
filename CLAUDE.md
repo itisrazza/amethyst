@@ -134,7 +134,9 @@ Do not re-open these without explicit user direction.
 - `return` inside a block is non-local (via `ControlFlowReturnException`); `return` inside `->` is local
 - `?` methods must return `Bool`; compile to `IsName`
 - `!` methods compile to `Name` (strip `!`); collision with non-`!` variant is a compile error
-- Last expression is implicit return value; public methods warn (AM3006) if unannotated
+- Last expression is implicit return value
+- Public/protected/internal methods: omitting return type implies `Void` (no warning/error)
+- Private methods: return type inferred from last expression; error if type is not concrete (AM3006)
 - `super` is a parent object reference — call methods on it explicitly
 
 **Enums and structs**

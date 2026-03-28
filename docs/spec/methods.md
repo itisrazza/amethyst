@@ -28,36 +28,45 @@ end
 
 An empty method body implicitly returns `nil`.
 
-### Return Type Annotation Warning
+### Return Type Rules by Visibility
 
-The return type is inferred from the body when omitted. For `private` methods this
-is always fine — the inferred type is used silently:
+**Public, protected, and internal methods** — omitting the return type annotation
+implicitly declares `Void`. This is idiomatic for methods that exist for side
+effects:
+
+```ruby
+def log(message: String)   # return type is Void — no annotation needed
+  puts message
+end
+
+def greet(name: String): String  # explicit annotation when returning a value
+  "Hello, #{name}!"
+end
+```
+
+Adding an explicit `: Void` is valid but redundant; `am fmt` leaves it as written.
+
+**Private methods** — the return type is inferred from the last evaluated expression.
+If the last expression does not resolve to a concrete type (i.e. its type is
+`Any`, ambiguous, or unresolvable), the compiler emits an error:
 
 ```ruby
 private def helper(x: Int)
-  x * 2    # inferred as Int, no warning
+  x * 2    # inferred as Int — ok
+end
+
+private def bad_helper
+  some_call_that_returns_Any   # error: cannot infer return type
 end
 ```
 
-For `public` methods, omitting the return type annotation produces a compiler
-warning. Public methods form an API contract, and an unannotated return type can
-change silently as the body evolves:
+An explicit annotation is always accepted and suppresses inference:
 
 ```ruby
-def double(x: Int)       # warning: public method is missing a return type annotation
-  x * 2
-end
-
-def double(x: Int): Int  # ok
+private def helper(x: Int): Int
   x * 2
 end
 ```
-
-`protected` and `internal` methods are also warned — they are part of the
-contract for subclasses and assembly consumers respectively.
-
-The warning is resolved by adding a return type annotation. There is no opt-out
-directive.
 
 ## Parameter Kinds
 
