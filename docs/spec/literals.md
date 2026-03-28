@@ -1,0 +1,327 @@
+# Literals
+
+## Strings
+
+Strings are immutable by default, mapping to `System.String`. `StringBuilder`
+(`System.Text.StringBuilder`) is available via normal .NET interop with no special
+syntax.
+
+### Double-quoted strings
+
+Standard strings with `#{}` interpolation and escape sequences:
+
+```ruby
+"Hello, #{name}!"
+"Tab:\there, newline:\nhere"
+"Quote: \""
+```
+
+Indexing a string by position returns a `Char`; slicing with a range returns a
+`String`:
+
+```ruby
+"hello"[0]      # Char   — 'h'
+"hello"[1..3]   # String — "ell"
+```
+
+### Character literals
+
+A single-quoted, single-character literal produces a `Char` (`System.Char`):
+
+```ruby
+'a'    # Char
+'Z'    # Char
+'\n'   # Char — newline (escape sequences are recognised)
+'\\'   # Char — backslash
+```
+
+### Single-quoted strings
+
+Two or more characters in single quotes produce a raw `String` — no interpolation,
+and only `\\` and `\'` are recognised as escapes:
+
+```ruby
+'No #{interpolation} here'
+'C:\Users\Alice'          # backslash is literal
+```
+
+### Raw strings
+
+Triple-quoted strings — no escape processing, no interpolation. Useful for regex
+patterns, file paths, and embedded content. Leading and trailing newlines are stripped,
+and common indentation is removed (like C#'s raw string literals):
+
+```ruby
+pattern = """
+  \d{4}-\d{2}-\d{2}
+"""
+
+json = """
+  {
+    "name": "Alice",
+    "age": 30
+  }
+"""
+```
+
+### Heredocs
+
+Ruby-style squiggly heredoc — strips leading indentation to match the least-indented
+line. Supports interpolation:
+
+```ruby
+message = <<~MSG
+  Hello, #{name}!
+  Your score is #{score}.
+MSG
+```
+
+No-interpolation heredoc:
+
+```ruby
+template = <<~'MSG'
+  No #{interpolation} here.
+MSG
+```
+
+### Escape Sequences
+
+| Sequence | Meaning |
+|---|---|
+| `\n` | Newline |
+| `\t` | Tab |
+| `\r` | Carriage return |
+| `\\` | Backslash |
+| `\"` | Double quote |
+| `\'` | Single quote |
+| `\uXXXX` | Unicode code point |
+| `\xXX` | Hex byte |
+| `\0` | Null byte |
+
+---
+
+## Regex Literals
+
+Regex literals use slash syntax and map to `System.Text.RegularExpressions.Regex`:
+
+```ruby
+pattern = /\d{4}-\d{2}-\d{2}/
+email   = /\A[\w+\-.]+@[a-z\d\-.]+\.[a-z]+\z/i
+```
+
+Regex literals are static — no `#{}` interpolation. For dynamic patterns, use
+`Regex.new(string)` directly.
+
+### Flags
+
+Flags follow the closing slash and use .NET semantics:
+
+| Flag | .NET equivalent | Meaning |
+|---|---|---|
+| `i` | `IgnoreCase` | Case-insensitive matching |
+| `m` | `Multiline` | `^` and `$` match line boundaries |
+| `s` | `Singleline` | `.` matches newline characters |
+| `x` | `IgnorePatternWhitespace` | Whitespace ignored; `#` comments allowed |
+
+```ruby
+/hello/i     # case-insensitive
+/^start/m    # multiline anchors
+/.*body/s    # dot matches newline
+```
+
+### Matching
+
+```ruby
+match = /\d+/.match("abc123")      # Match? — nil if no match
+match = "abc123".match(/\d+/)      # same
+
+/\d+/.matches?("abc123")           # Bool
+"abc123def456".match_all(/\d+/)    # Array[Match]
+```
+
+`Match` wraps `System.Text.RegularExpressions.Match`:
+
+```ruby
+m = /(\d+)-(\d+)/.match("2024-03")
+m[0]       # "2024-03" — full match
+m[1]       # "2024"    — first capture group
+m[2]       # "03"      — second capture group
+m[:year]   # named capture group (?<year>\d+)
+m.start    # start index in original string
+m.end      # end index
+```
+
+### Replacement
+
+```ruby
+"hello world".gsub(/\w+/) { |m| m.upcase }   # "HELLO WORLD"
+"hello world".sub(/\w+/, "goodbye")            # "goodbye world"
+"one two three".split(/\s+/)                   # ["one", "two", "three"]
+```
+
+---
+
+## Symbols
+
+Lightweight interned identifiers, backed by `Amethyst.Runtime.Symbol`:
+
+```ruby
+:name
+:user_id
+:"complex symbol with spaces"
+```
+
+---
+
+## Empty Collections
+
+An empty collection literal `[]` requires the type to be inferable from context.
+When it cannot be inferred, use `Array[T].new` or the `of` suffix:
+
+```ruby
+# Inferred from context
+names: Array[String] = []
+
+# Explicit — both forms are equivalent
+names = Array[String].new
+names = [] of String
+```
+
+The `of` suffix is also valid on hash literals:
+
+```ruby
+lookup = {} of Symbol => String
+```
+
+---
+
+## Array and Symbol List Literals
+
+Ruby-style `%w` and `%i` for compact list literals:
+
+```ruby
+%w[alice bob charlie]     # Array[String] — equivalent to ["alice", "bob", "charlie"]
+%i[name age email]        # Array[Symbol] — equivalent to [:name, :age, :email]
+```
+
+---
+
+## Numeric Literals
+
+```ruby
+42          # Int
+42_000_000  # Int with separators
+3.14        # Float
+3.14f       # Float (explicit)
+0xFF        # Hex Int
+0b1010      # Binary Int
+0o777       # Octal Int
+```
+
+---
+
+## Range Literals
+
+```ruby
+1..10    # inclusive range  — Range
+1...10   # exclusive range  — Range (end not included)
+```
+
+Range literals map to `System.Range` and are value types. `start` and `end` are
+both `Int`:
+
+```ruby
+r = 1..10
+r.start   # 1
+r.end     # 10 (included)
+```
+
+Ranges support array and string slicing using the standard subscript syntax:
+
+```ruby
+array[2..5]    # elements at indices 2, 3, 4, 5
+string[0...3]  # first three characters
+```
+
+Ranges are enumerable — `each`, `map`, `to_array`, etc. are available via the
+`Enumerable` mixin.
+
+### End-Relative Indices
+
+`.NET`-style hat (`^`) indices address from the end of a collection. These are valid
+in range literals and subscripts:
+
+```ruby
+array[^1]       # last element  — System.Index
+array[1..^1]    # all but first and last — Range
+```
+
+`^n` compiles to `System.Index.FromEnd(n)`.
+
+### Character Ranges
+
+Character ranges (`'a'..'z'`) are valid only in `for` and `case/when` contexts.
+They are not first-class `Range` values and cannot be assigned to a variable:
+
+```ruby
+for char in 'a'..'z'    # ok
+  puts char
+end
+
+case letter
+when 'a'..'m' then "first half"
+when 'n'..'z' then "second half"
+end
+
+r = 'a'..'z'            # compile error — character ranges are not Range values
+```
+
+---
+
+## Tuple Literals
+
+Tuples are fixed-length, heterogeneous sequences. The literal syntax is parenthesized,
+comma-separated values — consistent with C# and Python:
+
+```ruby
+pair   = ("Alice", 30)          # Tuple[String, Int]
+triple = ("Alice", 30, :admin)  # Tuple[String, Int, Symbol]
+```
+
+Tuples map to .NET `ValueTuple` and are value types.
+
+### Single-Element Tuples
+
+A trailing comma disambiguates a single-element tuple from a parenthesised expression:
+
+```ruby
+single = (42,)   # Tuple[Int]
+plain  = (42)    # Int — parenthesised expression, not a tuple
+```
+
+### Accessing Elements
+
+Elements are accessed by zero-based index using dot notation:
+
+```ruby
+pair = ("Alice", 30)
+pair.0   # "Alice" : String
+pair.1   # 30 : Int
+```
+
+The compiler resolves the type of each element statically from its position.
+
+### Destructuring
+
+Tuples are the natural return type for methods that produce multiple values, and
+support destructuring directly:
+
+```ruby
+def min_max(items: Array[Int]): Tuple[Int, Int]
+  (items.min, items.max)
+end
+
+low, high = min_max(scores)
+```
+
+See [Destructuring](destructuring.md) for full syntax.
