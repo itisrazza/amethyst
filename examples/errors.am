@@ -1,0 +1,8 @@
+# This file has intentional errors for testing diagnostics
+
+def greet(name: String)
+  "Hello, #{name}"
+end
+
+def bad_string(): String
+  "unterminated

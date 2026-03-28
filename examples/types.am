@@ -1,0 +1,22 @@
+class User
+  property name: String
+  property age: Int
+
+  def greet(): String
+    "Hello, I'm #{name}!"
+  end
+
+  def adult?(): Bool
+    age >= 18
+  end
+end
+
+class Admin < User
+  property role: String
+
+  def initialize(name: String, role: String): Void
+    @name = name
+    @role = role
+    @age = 0
+  end
+end

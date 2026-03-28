@@ -4,21 +4,115 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What This Is
 
-Amethyst is a Ruby-inspired, statically typed programming language that compiles to .NET IL. It targets developers familiar with Ruby who want type safety, .NET interop, and the ability to build full production projects — not just scripts.
-
-The repository is currently transitioning from the **specification phase** to **implementation**. The language spec is complete. The next step is building the compiler.
+Amethyst is a Ruby-inspired, statically typed programming language that compiles to .NET IL. The language spec is complete and the compiler implementation is in progress.
 
 ## Spec Location
 
-All language design is in [`docs/spec/`](docs/spec/). Start with [`overview.md`](docs/spec/overview.md) for goals and the full contents list.
+All language design is in [`docs/spec/`](docs/spec/). Start with [`docs/spec/overview.md`](docs/spec/overview.md).
 
 **Always update the relevant spec file immediately when a design decision is made.** Do not batch updates or defer them to the end of a session.
 
 Sections marked `[TBD]` are open design questions. Sections marked `*(deferred)*` in the overview are intentionally postponed.
 
-## Key Design Decisions
+## Commands
 
-These are settled — do not re-open them without the user's explicit direction:
+```bash
+dotnet build                         # build the whole solution
+dotnet test                          # run all tests (compiler + runtime)
+dotnet test --no-build -q            # fast test run after a build
+
+# Run a specific test class or method:
+dotnet test --filter "FullyQualifiedName~LexerTests"
+dotnet test --filter "FullyQualifiedName~ParserTests.nullable_type"
+
+# Try the check pipeline on a source file:
+dotnet run --project src/Amethyst.Compiler.Cli -- check examples/hello.am
+```
+
+## Solution Structure
+
+```
+src/
+  Amethyst.Compiler/          F# — core compiler library (lexer, parser, type checker, emitter)
+  Amethyst.Compiler.Cli/      C# — `am` CLI (currently implements `am check`)
+  Amethyst.Runtime/           C# — Symbol, ControlFlowException, compiler attributes
+  Amethyst.Core/              C# — Enumerable mixin, String extensions, Kernel
+  Amethyst.Test/              C# — RSpec-style test framework
+  Amethyst.Sdk/               MSBuild SDK (.targets, .props)
+tests/
+  Amethyst.Compiler.Tests/    F#/xUnit — all compiler phase tests
+  Amethyst.Runtime.Tests/     C#/xUnit
+  Amethyst.Test.Tests/        C#/xUnit
+examples/                     Sample .am source files
+docs/spec/                    Language specification (19 files)
+```
+
+## Compiler Internal Layout
+
+```
+src/Amethyst.Compiler/
+  Lexer/
+    Token.fs        — TokenKind DU + SourceSpan; contract between lexer and parser
+    LexerError.fs   — error codes AM1001–AM1007
+    Lexer.fs        — source → Token list
+  Parser/
+    Ast.fs          — all AST node DUs (Expr, Decl, TypeRef, etc.); contract for all passes
+    ParseError.fs   — error codes AM2001–AM2010
+    Parser.fs       — recursive descent: Token list → Program
+  TypeChecker/
+    Types.fs        — ResolvedType DU + displayName
+    SymbolTable.fs  — immutable scope chain, builtinTypes
+    TypeError.fs    — error codes AM3001–AM3012
+    TypeChecker.fs  — type checker (Phase 3 stub: warns AM3006 for unannotated public methods)
+  Emitter/
+    NameMangler.fs  — snake_case↔PascalCase, ?/! mangling, propertyAccessors
+    IlEmitter.fs    — Mono.Cecil emitter (Phase 3 stub: puts/print only)
+  Pipeline.fs       — public API: compileToMemory, compileToFile, check
+  Diagnostics.fs    — Diagnostic type, error/warning helpers
+  CompilerOptions.fs
+```
+
+## Pipeline Flow
+
+```
+tokenise (Lexer.fs)  →  parse (Parser.fs)  →  check (TypeChecker.fs)  →  emit (IlEmitter.fs)
+     ↓                       ↓                       ↓                         ↓
+Token list            Program (Decl list)      Diagnostic list          AssemblyDefinition
+```
+
+`Pipeline.check` runs lex + parse + type check only (no emit). `Pipeline.compileToMemory` runs all four phases.
+
+## Key Architecture Decisions
+
+**Token design:** `ColonColon` is a single token for both `::` namespace separator and `::` keyword-arg marker. The parser resolves which from grammar position. `String?` is lexed as `Ident "String?"` — `parseSimpleType` strips the `?` suffix and wraps in `Nullable`.
+
+**Significant newlines:** The lexer emits `Newline` tokens only after expression-ending tokens (`endsStatement` predicate) and only when `bracketDepth = 0`. Newlines inside `()`, `[]`, `{}` are suppressed.
+
+**String interpolation:** The lexer produces a flat segment list: `Text | InterpolationStart | Text(inner source) | InterpolationEnd`. `buildStringParts` in Parser.fs sub-lexes the inner source to get the interpolation expression.
+
+**Name mangling** (`NameMangler.fs`):
+- `valid?` → `IsValid` (bool return required); `has_error?` → `HasError` (prefix `Has/Is/Can/Should/Will/Must/Needs` preserved)
+- `save!` → `Save`; plain `save_user` → `SaveUser`
+- `propertyAccessors "name"` → `("Name", "get_Name", "set_Name")`
+
+**Multi-assign parsing:** `a, b = rhs` is handled in `parseAssign` — after parsing the first term, if `,` follows a `LocalRef`/`InstanceVar`, collect targets then expect `=`.
+
+**Postfix if/unless:** `parseStatement` stops the return-value parse on `KwIf | KwUnless`, then calls `parsePostfix` which wraps the `Return`/`Break`/`Next` in `PostfixIf`/`PostfixUnless`.
+
+**Bareword identifiers:** The parser produces `LocalRef` for `tick` with no arguments. The type checker is responsible for resolving whether this is a local variable or a method call with no args.
+
+## F# Compiler Caveats
+
+These are live traps to avoid:
+
+- **`Assign` ambiguity:** Both `TokenKind.Assign` (the `=` token) and `Ast.Assign` (the expression DU case) are in scope in Parser.fs. Always qualify: `TokenKind.Assign` for the token, `Ast.Assign` for the AST node.
+- **`StringSegment.Text` not `Token.Text`:** In parser scope, `Token` refers to the record type, not the module. Use `StringSegment.Text`, `StringSegment.InterpolationStart`, etc.
+- **`let rec displayName`:** `displayName` in Types.fs calls itself recursively — it must be `let rec`.
+- **F# interpolated strings:** Avoid `$"..."` with single-quoted string literals inside interpolations (FS3373). Use `"a" + "b"` or a `let sep = ", "` binding instead.
+
+## Key Design Decisions (Settled)
+
+Do not re-open these without explicit user direction.
 
 **Syntax**
 - `end` blocks, Ruby-style (`def/end`, `do/end`, `class/end`)
@@ -28,75 +122,51 @@ These are settled — do not re-open them without the user's explicit direction:
 - `property`/`getter`/`setter` (Crystal-style) for exposing instance variables
 
 **Type system**
-- Static typing with inference — annotate where it matters
 - Non-nullable by default; `String?` for nullable; `null_safety off` to opt out per file
 - Generics use bracket syntax: `Array[T]`, `Hash[K, V]`
-- `if` accepts only `Bool` or `Any?` (nil check) — not arbitrary types
+- `if` accepts only `Bool` or `Any?` (nil check) — not arbitrary truthy/falsy
 - Only `nil` and `false` are falsy
-
-**Types**
-- `Nil` = the null value; `Void` = no return value; `Never` = never returns (bottom type)
-- `self` in type position = the declaring type; `super` in type position = the parent type
-- Structural typing via omitted parameter types — private methods only; complexity-bounded
-- Numeric coercions follow C# rules: `Byte → Int → Long → Float` widening; explicit narrowing via `.to_int` etc.
+- `Nil` = the null value; `Void` = no return value; `Never` = bottom type
+- Numeric widening: `Byte → Int → Long → Float`; explicit narrowing via `.to_int` etc.
 
 **Methods and closures**
 - Both `{ }` and `do/end` block forms are equivalent
-- Receiver blocks use `with`: `&block: () -> Void with HtmlBuilder`
-- `yield receiver` passes the receiver as `self` inside a receiver block
-- `return` inside a block is non-local (exits enclosing method) via `ControlFlowReturnException`
-- `return` inside a lambda (`->`) is local
-- `?` methods must return `Bool`; compile to `IsName` for .NET consumers
+- `return` inside a block is non-local (via `ControlFlowReturnException`); `return` inside `->` is local
+- `?` methods must return `Bool`; compile to `IsName`
 - `!` methods compile to `Name` (strip `!`); collision with non-`!` variant is a compile error
-- Last expression is implicit return value; public methods warn if return type is unannotated
-- `super` is a parent object reference — call methods on it explicitly (`super.method_name`)
+- Last expression is implicit return value; public methods warn (AM3006) if unannotated
+- `super` is a parent object reference — call methods on it explicitly
 
 **Enums and structs**
-- `enum` — simple enums compile to `System.Enum`; complex enums (with `initialize`) compile to enum tag + data class with `Dictionary` lookup
-- Enum values accessed via `EnumType.snake_case_value`; `.value` shorthand in `case/when`
-- `struct` — value type with public fields and methods; no inheritance; maps to .NET `struct`
+- Simple enums → `System.Enum`; complex enums (with `initialize`) → enum tag + `Dictionary`-backed data class
+- `struct` → value type, no inheritance, maps to .NET struct
 
 **Modules**
-- `namespace` / `using` for namespaces
-- `protocol` / `implements` for interfaces (with optional default implementations)
-- `mixin` / `include` for instance-level mixin inclusion; `extend` for class-level
-- `requires` or `abstract` for mixin/abstract class requirements
+- `protocol` / `implements` for interfaces
+- `mixin` / `include` for instance-level; `extend` for class-level
 - `extension class Foo` for adding methods to existing types
-- `abstract class` for non-instantiable base classes
-
-**Project system**
-- `am` CLI (Go-style: `am build`, `am run`, `am test`, `am add <package>`)
-- `project.am` holds all config in Amethyst block syntax
-- Thin `.amethystproj` XML stub for `dotnet` / MSBuild SDK integration
-- NuGet for package management
 
 **.NET interop**
 - `snake_case` ↔ `PascalCase` mapping is transparent; exact match wins on collision
-- `@[AmethystName("original")]` added automatically to preserve Amethyst names in IL
 - `async`/`await` as first-class keywords; return type is written unwrapped (`String` not `Task[String]`)
-- `out`/`ref` are explicit keywords at call sites only (not in Amethyst method signatures)
-- Bidirectional: Amethyst calls C#, C# calls Amethyst
+- `out`/`ref` are explicit keywords at call sites only
 
-## Planned Architecture
+## Implementation Status
 
-When implementation begins, the compiler will consist of:
+| Phase | Status |
+|---|---|
+| Lexer (Token.fs, Lexer.fs) | Complete — full test suite passing |
+| Parser (Ast.fs, Parser.fs) | Complete — full test suite passing |
+| Type checker | Stub — warns AM3006 for unannotated public methods |
+| IL emitter | Stub — `puts`/`print` → Console.WriteLine/Write only |
+| `am check` CLI | Working |
+| `am build` / `am run` | Not started |
+| Amethyst.Core / Amethyst.Test | Stubs |
 
-1. **Lexer** — tokenises `.am` source files
-2. **Parser** — produces a typed AST
-3. **Type checker** — resolves types, infers where omitted, checks constraints
-4. **IL emitter** — emits .NET IL via `System.Reflection.Emit` or similar
-5. **MSBuild SDK** (`Amethyst.Sdk`) — integrates with `dotnet build`
-6. **`am` CLI** — wraps the compiler and `dotnet` with a Go-style interface
+## Deferred / Out of Scope
 
-Standard library split:
-- `Amethyst.Runtime` — language plumbing (`Symbol`, `ControlFlowException`, compiler attributes)
-- `Amethyst.Core` — class library extensions, `Enumerable` mixin, kernel methods
-- `Amethyst.Test` — RSpec-style testing framework (separate NuGet package)
-
-## Deferred / Future Work
-
-The following are intentionally out of scope for the initial implementation:
-
-- Pattern matching (deferred — `case/when` uses value/type/range matching for now)
+- Pattern matching in `case/when` (uses value/type/range matching for now)
 - Concurrency model (threads, fibers, channels)
 - Compile-time attribute macros (`attribute-macros.md`)
+- Formatter (`am fmt`)
+- Language server / LSP
