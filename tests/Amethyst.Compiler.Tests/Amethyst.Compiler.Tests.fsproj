@@ -14,8 +14,12 @@
     <Compile Include="Parser/ParserTests.fs" />
     <!-- Name mangler tests -->
     <Compile Include="Emitter/NameManglerTests.fs" />
+    <!-- Type checker tests -->
+    <Compile Include="TypeChecker/TypeCheckerTests.fs" />
     <!-- Pipeline / integration -->
     <Compile Include="EndToEnd/PipelineTests.fs" />
+    <!-- Emit integration tests -->
+    <Compile Include="EndToEnd/EmitTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -17,3 +17,7 @@ let defaultOptions = {
     AssemblyName    = "AmethystOutput"
     RootNamespace   = None
 }
+
+/// Build options suitable for compiling a named file (used by `am build` / `am run`).
+let forAssembly (name: string) =
+    { defaultOptions with AssemblyName = name }

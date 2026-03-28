@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Diagnostics;
 
 var cmd = args.Length > 0 ? args[0] : "--help";
 
@@ -7,6 +8,10 @@ switch (cmd)
 {
     case "check":
         return RunCheck(args[1..]);
+    case "build":
+        return RunBuild(args[1..]);
+    case "run":
+        return RunRun(args[1..]);
     case "--help":
     case "-h":
     default:
@@ -55,12 +60,149 @@ static int RunCheck(string[] args)
     return anyErrors ? 1 : 0;
 }
 
+static int RunBuild(string[] args)
+{
+    if (args.Length == 0)
+    {
+        Console.Error.WriteLine("Usage: am build <file.am> [-o output.dll]");
+        return 1;
+    }
+
+    // Parse flags
+    string inputPath = null!;
+    string? outputPath = null;
+    for (int i = 0; i < args.Length; i++)
+    {
+        if (args[i] == "-o" && i + 1 < args.Length)
+        {
+            outputPath = args[++i];
+        }
+        else
+        {
+            inputPath = args[i];
+        }
+    }
+
+    if (!File.Exists(inputPath))
+    {
+        Console.Error.WriteLine($"am: file not found: {inputPath}");
+        return 1;
+    }
+
+    // Default output: stem + .dll
+    outputPath ??= Path.ChangeExtension(inputPath, ".dll");
+
+    var asmName = Path.GetFileNameWithoutExtension(inputPath);
+    var opts = Amethyst.Compiler.CompilerOptions.forAssembly(asmName);
+
+    var source = File.ReadAllText(inputPath);
+    var result = Amethyst.Compiler.Pipeline.compileToFile(source, inputPath, outputPath, opts);
+
+    var anyErrors = false;
+    foreach (var d in result.Diagnostics)
+    {
+        var sev = d.Severity.IsError ? "error" : "warning";
+        var loc = $"{d.Span.File}:{d.Span.Line}:{d.Span.Column}";
+        Console.WriteLine($"{loc}: {sev} [{d.Code}] {d.Message}");
+        if (d.Severity.IsError) anyErrors = true;
+    }
+
+    if (!result.Success)
+        return 1;
+
+    // Write .runtimeconfig.json so `dotnet` can execute the output
+    var runtimeConfigPath = Path.ChangeExtension(outputPath, ".runtimeconfig.json");
+    File.WriteAllText(runtimeConfigPath, """
+{
+  "runtimeOptions": {
+    "tfm": "net8.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "8.0.0"
+    }
+  }
+}
+""");
+
+    if (!anyErrors)
+        Console.WriteLine($"Built: {outputPath}");
+
+    return anyErrors ? 1 : 0;
+}
+
+static int RunRun(string[] args)
+{
+    if (args.Length == 0)
+    {
+        Console.Error.WriteLine("Usage: am run <file.am>");
+        return 1;
+    }
+
+    var inputPath = args[0];
+    if (!File.Exists(inputPath))
+    {
+        Console.Error.WriteLine($"am: file not found: {inputPath}");
+        return 1;
+    }
+
+    var asmName = Path.GetFileNameWithoutExtension(inputPath);
+    var tempDir  = Path.Combine(Path.GetTempPath(), "amethyst-" + Guid.NewGuid().ToString("N"));
+    var tempDll  = Path.Combine(tempDir, asmName + ".dll");
+
+    Directory.CreateDirectory(tempDir);
+    try
+    {
+        var opts = Amethyst.Compiler.CompilerOptions.forAssembly(asmName);
+
+        var source = File.ReadAllText(inputPath);
+        var result = Amethyst.Compiler.Pipeline.compileToFile(source, inputPath, tempDll, opts);
+
+        foreach (var d in result.Diagnostics)
+        {
+            var sev = d.Severity.IsError ? "error" : "warning";
+            var loc = $"{d.Span.File}:{d.Span.Line}:{d.Span.Column}";
+            Console.Error.WriteLine($"{loc}: {sev} [{d.Code}] {d.Message}");
+        }
+
+        if (!result.Success)
+            return 1;
+
+        // Write runtimeconfig.json
+        var runtimeConfigPath = Path.ChangeExtension(tempDll, ".runtimeconfig.json");
+        File.WriteAllText(runtimeConfigPath, """
+{
+  "runtimeOptions": {
+    "tfm": "net8.0",
+    "framework": {
+      "name": "Microsoft.NETCore.App",
+      "version": "8.0.0"
+    }
+  }
+}
+""");
+
+        // Run the compiled assembly
+        var psi = new ProcessStartInfo("dotnet", $"\"{tempDll}\"")
+        {
+            UseShellExecute = false,
+        };
+        using var proc = Process.Start(psi);
+        if (proc == null) return 1;
+        proc.WaitForExit();
+        return proc.ExitCode;
+    }
+    finally
+    {
+        try { Directory.Delete(tempDir, recursive: true); } catch { }
+    }
+}
+
 static void PrintUsage()
 {
     Console.WriteLine("am — Amethyst compiler");
     Console.WriteLine();
     Console.WriteLine("Commands:");
-    Console.WriteLine("  am check <file.am>   Lex, parse and type-check without emitting");
-    Console.WriteLine();
-    Console.WriteLine("Stage: check pipeline complete (emit is a stub)");
+    Console.WriteLine("  am check <file.am>              Lex, parse and type-check without emitting");
+    Console.WriteLine("  am build <file.am> [-o out.dll] Compile to a .NET executable");
+    Console.WriteLine("  am run   <file.am>              Compile and immediately run");
 }
