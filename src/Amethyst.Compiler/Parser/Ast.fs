@@ -286,7 +286,7 @@ type Decl =
         Body : Decl list option    // None = file-scoped
         Span : SourceSpan
       |}
-    | UsingDecl of name: string * span: SourceSpan
+    | UseDecl of name: string * span: SourceSpan
     | NullSafetyDirective of enabled: bool * span: SourceSpan
     | ExprStatement of Expr
     /// A visibility scope marker: `private` / `protected` etc. used inline.

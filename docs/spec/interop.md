@@ -11,10 +11,10 @@ All .NET namespaces are available by their full name without any import:
 list = System::Collections::Generic::List[String].new
 ```
 
-### `using` — bring names into scope
+### `use` — bring names into scope
 
 ```ruby
-using System::Collections::Generic
+use System::Collections::Generic
 
 list = List[String].new
 dict = Dictionary[String, Int].new

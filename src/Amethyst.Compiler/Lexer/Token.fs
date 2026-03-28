@@ -32,7 +32,7 @@ type TokenKind =
     | Ident of name: string
     // Keywords
     | KwDef | KwEnd | KwDo | KwClass | KwStruct | KwEnum | KwMixin | KwProtocol
-    | KwExtension | KwNamespace | KwUsing | KwInclude | KwExtend | KwImplements
+    | KwExtension | KwNamespace | KwUse | KwInclude | KwExtend | KwImplements
     | KwNew | KwSelf | KwSuper | KwNil | KwTrue | KwFalse
     | KwIf | KwElsif | KwElse | KwUnless | KwThen
     | KwCase | KwWhen

@@ -12,8 +12,24 @@ Rules marked `[TBD]` are open questions.
 
 ## Line length
 
-- Soft limit: **100 characters**. `am fmt` wraps where it can; it never truncates tokens.
-- `[TBD]` Hard limit / warning threshold.
+- **No hard limit.** Lines are never truncated or rejected based on length.
+- **100-character soft limit** — when a method call or definition's argument list
+  would exceed this, `am fmt` breaks it to one argument per line instead:
+
+```ruby
+# under 100 chars — stays on one line
+create(name: "Alice", role: "admin")
+
+# would exceed 100 chars — broken to one arg per line
+create(
+  name: "Alice",
+  role: "administrator",
+  department: "engineering",
+)
+```
+
+- `am fmt` always adds a trailing comma on the last item of a broken list. This keeps
+  diffs clean — adding or removing an item touches only one line, not two.
 
 ## Blank lines
 
@@ -30,8 +46,8 @@ Rules marked `[TBD]` are open questions.
 - Zero-parameter methods: written **without parentheses** (`def foo: ReturnType`).
 - Parameters: no space before `:` in positional params (`name: String`); space after `:`.
 - Keyword parameters: `name:: String` — no space before `::`, space after.
-- Return type annotation is **required** on public methods (enforced by AM3006); `am fmt` does not add it, but it does not remove it either.
-- `[TBD]` Whether `am fmt` reformats the parameter list when it exceeds the line limit.
+- Return type annotation: `am fmt` does not add or remove it. Omitting it on a public method implies `Void`; omitting it on a private method triggers return-type inference.
+- Parameter lists that would exceed the 100-character soft limit are broken to one parameter per line (same rule as call sites).
 
 ## Operators and spacing
 
@@ -59,11 +75,24 @@ Rules marked `[TBD]` are open questions.
 
 - `#` comment marker followed by **one space** (`# comment`, not `#comment`).
 - Inline comments: at least **two spaces** before `#`. More is allowed for alignment.
-- `[TBD]` Block-comment style (none defined yet in the language).
+- There are no block comments. For large commented-out sections, use consecutive `#` lines.
+  Multiline strings or heredocs may be used as a documentation workaround, but they are
+  expressions and will be evaluated (and discarded) at runtime.
 
 ## Imports / `use`
 
-- `[TBD]` — `use` declarations not yet in the language spec.
+- `am fmt` removes unused `use` declarations.
+- Within each group (blank-line-separated), declarations are sorted alphabetically.
+- Group order is enforced: `Amethyst` and `System` namespaces always come first (language
+  and framework constructs), followed by any other namespaces:
+
+```ruby
+use Amethyst::Core
+use System::IO
+
+use MyApp::Models
+use MyApp::Services
+```
 
 ---
 

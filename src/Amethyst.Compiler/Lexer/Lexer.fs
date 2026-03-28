@@ -61,7 +61,7 @@ let private keywords =
         "struct",     KwStruct;    "enum",        KwEnum
         "mixin",      KwMixin;     "protocol",   KwProtocol
         "extension",  KwExtension; "namespace",  KwNamespace
-        "using",      KwUsing;     "include",    KwInclude
+        "use",        KwUse;       "include",    KwInclude
         "extend",     KwExtend;    "implements", KwImplements
         "new",        KwNew;       "self",       KwSelf
         "super",      KwSuper;     "nil",        KwNil

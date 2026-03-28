@@ -1195,8 +1195,8 @@ and private parseDecl (p: ParserState) (visibility: Visibility) (attributes: Att
             // File-scoped namespace
             NamespaceDecl {| Name = name; Body = None; Span = span |}
 
-    // --- Using ---
-    | KwUsing ->
+    // --- Use ---
+    | KwUse ->
         advance p |> ignore
         let buf = System.Text.StringBuilder()
         let rec loop () =
@@ -1206,7 +1206,7 @@ and private parseDecl (p: ParserState) (visibility: Visibility) (attributes: Att
                 if check p ColonColon then buf.Append("::") |> ignore; advance p |> ignore; loop ()
             | _ -> ()
         loop ()
-        UsingDecl (buf.ToString(), span)
+        UseDecl (buf.ToString(), span)
 
     // --- null_safety ---
     | KwNullSafety ->

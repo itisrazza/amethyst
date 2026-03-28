@@ -6,7 +6,7 @@ keyword: namespaces, protocols, mixins, and extensions.
 ## Namespaces
 
 Namespaces group classes, constants, and methods. Declared with `namespace`, imported
-with `using`.
+with `use`.
 
 ```ruby
 # File-scoped — applies to the entire file, no block needed
@@ -25,8 +25,8 @@ end
 ### Importing
 
 ```ruby
-using System::Text::Json
-using MyApp::Models
+use System::Text::Json
+use MyApp::Models
 ```
 
 ### Namespace Separator
@@ -246,4 +246,4 @@ end
 ```
 
 Extensions are visible within the file or namespace where they are defined, and can be
-imported with `using`.
+imported with `use`.
