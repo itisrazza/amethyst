@@ -8,7 +8,7 @@ open Amethyst.Compiler.CompilerOptions
 open NameMangler
 
 // ---------------------------------------------------------------------------
-// IL Emitter (Phase 4 — locals, arithmetic, if/else, to_s, string interp)
+// IL Emitter (Phase 5 — method calls, classes, instance variables)
 // ---------------------------------------------------------------------------
 // Uses Mono.Cecil to build an AssemblyDefinition in memory, then writes to disk.
 // ---------------------------------------------------------------------------
@@ -27,30 +27,22 @@ let private importMethod (md: ModuleDefinition) (declaringType: System.Type) (me
     if m = null then failwith ("Method not found: " + declaringType.FullName + "." + methodName)
     md.ImportReference(m)
 
+let private importCtor (md: ModuleDefinition) (declaringType: System.Type) (argTypes: System.Type array) =
+    let c = declaringType.GetConstructor(argTypes)
+    if c = null then failwith ("Constructor not found: " + declaringType.FullName)
+    md.ImportReference(c)
+
 // ---------------------------------------------------------------------------
-// Slice 5 — EmitContext: threads IL processor and locals dictionary
+// EmitContext: threads IL processor, locals, and current class (Phase 5)
 // ---------------------------------------------------------------------------
 
 type EmitContext = {
-    IL     : ILProcessor
-    Method : MethodDefinition
-    Locals : System.Collections.Generic.Dictionary<string, VariableDefinition>
-    Module : ModuleDefinition
+    IL          : ILProcessor
+    Method      : MethodDefinition
+    Locals      : System.Collections.Generic.Dictionary<string, VariableDefinition>
+    Module      : ModuleDefinition
+    CurrentType : TypeDefinition option   // None = static method
 }
-
-/// Resolve a TypeRef to its CLR TypeReference for IL emission.
-let private resolveToClrType (md: ModuleDefinition) (t: TypeRef) : TypeReference =
-    match t with
-    | Named("Int",    _) -> md.TypeSystem.Int32
-    | Named("Long",   _) -> md.TypeSystem.Int64
-    | Named("Float",  _) -> md.TypeSystem.Double   // Amethyst Float = 64-bit
-    | Named("Double", _) -> md.TypeSystem.Double
-    | Named("Bool",   _) -> md.TypeSystem.Boolean
-    | Named("String", _) -> md.TypeSystem.String
-    | Named("Char",   _) ->
-        resolve md "System.Char, System.Private.CoreLib"
-    | Named("Void",   _) -> md.TypeSystem.Void
-    | _                   -> md.TypeSystem.Object
 
 // ---------------------------------------------------------------------------
 // Emit a program AST into a Cecil AssemblyDefinition
@@ -86,7 +78,7 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
     let objectToString =
         importMethod md typeof<obj> "ToString" [||]
 
-    // Create a top-level module class (holds top-level methods)
+    // Create a top-level module class (holds top-level static methods)
     let moduleClass = TypeDefinition(
         defaultArg options.RootNamespace "",
         options.AssemblyName + "Module",
@@ -95,12 +87,102 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
     md.Types.Add(moduleClass)
 
     // ---------------------------------------------------------------------------
-    // Slice 6 — Arithmetic and Slice 7 — If/Unless helpers
+    // Phase 5 — Pre-declaration maps
     // ---------------------------------------------------------------------------
 
-    // Return the CLR TypeReference for a value-type-producing expression, or None
-    // for expressions that produce a reference type (no boxing needed).
-    // Must be called BEFORE emitting the expression, using ctx.Locals for lookups.
+    // Maps: Amethyst class name → Cecil TypeDefinition
+    let classDefMap = System.Collections.Generic.Dictionary<string, TypeDefinition>()
+    // Maps method key → Cecil MethodDefinition
+    // Key: "::MethodName" for top-level, "ClassName::MethodName" for class methods
+    let methodDefMap = System.Collections.Generic.Dictionary<string, MethodDefinition>()
+
+    // resolveToClrType as a local function so it can close over classDefMap
+    let resolveToClrType (t: TypeRef) : TypeReference =
+        match t with
+        | Named("Int",    _) -> md.TypeSystem.Int32
+        | Named("Long",   _) -> md.TypeSystem.Int64
+        | Named("Float",  _) -> md.TypeSystem.Double   // Amethyst Float = 64-bit
+        | Named("Double", _) -> md.TypeSystem.Double
+        | Named("Bool",   _) -> md.TypeSystem.Boolean
+        | Named("String", _) -> md.TypeSystem.String
+        | Named("Char",   _) ->
+            resolve md "System.Char, System.Private.CoreLib"
+        | Named("Void",   _) -> md.TypeSystem.Void
+        | Named(name,     _) ->
+            match classDefMap.TryGetValue(name) with
+            | true, def -> def :> TypeReference
+            | _         -> md.TypeSystem.Object
+        | _                   -> md.TypeSystem.Object
+
+    // ---------------------------------------------------------------------------
+    // Pre-pass 1: TypeDefinition shells (so cross-referencing types work in pass 2)
+    // ---------------------------------------------------------------------------
+
+    for decl in program.Declarations do
+        match decl with
+        | ClassDecl c ->
+            let classDef = TypeDefinition(
+                defaultArg options.RootNamespace "",
+                c.Name,
+                TypeAttributes.Public ||| TypeAttributes.Class,
+                objType)
+            md.Types.Add(classDef)
+            classDefMap[c.Name] <- classDef
+        | _ -> ()
+
+    // ---------------------------------------------------------------------------
+    // Pre-pass 2: backing fields + method shells (classDefMap now populated)
+    // ---------------------------------------------------------------------------
+
+    for decl in program.Declarations do
+        match decl with
+        | ClassDecl c ->
+            let classDef = classDefMap[c.Name]
+            for mem in c.Members do
+                match mem with
+                | PropertyDecl p ->
+                    let fieldDef = FieldDefinition(
+                        backingFieldName p.Name,
+                        FieldAttributes.Private,
+                        resolveToClrType p.TypeAnnot)
+                    classDef.Fields.Add(fieldDef)
+                | MethodDecl m ->
+                    let (ilName, attrs, retType) =
+                        if m.Name = "initialize" then
+                            ".ctor",
+                            MethodAttributes.Public ||| MethodAttributes.SpecialName ||| MethodAttributes.RTSpecialName,
+                            voidType
+                        else
+                            let n, _ = mangleName m.Name
+                            n,
+                            MethodAttributes.Public ||| MethodAttributes.HideBySig ||| MethodAttributes.NewSlot ||| MethodAttributes.Virtual,
+                            resolveToClrType m.ReturnType
+                    let methDef = MethodDefinition(ilName, attrs, retType)
+                    for p in m.Params do
+                        methDef.Parameters.Add(
+                            ParameterDefinition(p.Name, ParameterAttributes.None, resolveToClrType p.TypeAnnot))
+                    classDef.Methods.Add(methDef)
+                    methodDefMap[c.Name + "::" + m.Name] <- methDef
+                | _ -> ()
+        | MethodDecl m ->
+            let ilName, _ = mangleName m.Name
+            let methDef = MethodDefinition(
+                ilName,
+                MethodAttributes.Public ||| MethodAttributes.Static,
+                resolveToClrType m.ReturnType)
+            for p in m.Params do
+                methDef.Parameters.Add(
+                    ParameterDefinition(p.Name, ParameterAttributes.None, resolveToClrType p.TypeAnnot))
+            moduleClass.Methods.Add(methDef)
+            methodDefMap["::" + m.Name] <- methDef
+        | _ -> ()
+
+    // ---------------------------------------------------------------------------
+    // clrValueTypeOf: determine if an expression produces a value type
+    // Extended in Phase 5 to handle method call return types.
+    // Must be called BEFORE emitting the expression.
+    // ---------------------------------------------------------------------------
+
     let clrValueTypeOf (ctx: EmitContext) (expr: Expr) : TypeReference option =
         match expr with
         | IntLiteral _   -> Some (md.TypeSystem.Int32    :> TypeReference)
@@ -110,10 +192,27 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
             match ctx.Locals.TryGetValue(name) with
             | true, v when v.VariableType.IsValueType -> Some v.VariableType
             | _ -> None
-        | _ -> None  // String literal, to_s result, or other reference type
+        // Phase 5: static user-defined method return type
+        | Call(None, name, _, _, _, _) ->
+            match methodDefMap.TryGetValue("::" + name) with
+            | true, m when m.ReturnType.IsValueType -> Some m.ReturnType
+            | _ -> None
+        // Phase 5: instance method return type (via known receiver type)
+        | Call(Some (LocalRef(n, _)), name, _, _, _, _) ->
+            match ctx.Locals.TryGetValue(n) with
+            | true, v ->
+                match classDefMap.TryGetValue(v.VariableType.Name) with
+                | true, cd ->
+                    let ilName, _ = mangleName name
+                    match cd.Methods |> Seq.tryFind (fun m -> m.Name = ilName) with
+                    | Some m when m.ReturnType.IsValueType -> Some m.ReturnType
+                    | _ -> None
+                | _ -> None
+            | _ -> None
+        | _ -> None  // reference type or unknown
 
     // ---------------------------------------------------------------------------
-    // Core emitExpr (Slices 5–8)
+    // Core emitExpr
     // ---------------------------------------------------------------------------
 
     let rec emitExpr (ctx: EmitContext) (expr: Expr) =
@@ -161,17 +260,48 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
         | LocalRef(name, _) ->
             match ctx.Locals.TryGetValue(name) with
             | true, v -> il.Emit(OpCodes.Ldloc, v)
-            | _       -> il.Emit(OpCodes.Ldnull)  // missing; type checker should have caught
+            | _ ->
+                // Fall back: method parameter, then property getter on self
+                let paramIdx = ctx.Method.Parameters |> Seq.tryFindIndex (fun p -> p.Name = name)
+                match paramIdx with
+                | Some i ->
+                    // +1 for instance methods because arg 0 = `this`
+                    let argIdx = if ctx.CurrentType.IsSome then i + 1 else i
+                    il.Emit(OpCodes.Ldarg, argIdx)
+                | None ->
+                    match ctx.CurrentType with
+                    | Some classDef ->
+                        let (_, getterName, _) = propertyAccessors name
+                        let getter = classDef.Methods |> Seq.tryFind (fun m -> m.Name = getterName)
+                        match getter with
+                        | Some g ->
+                            il.Emit(OpCodes.Ldarg_0)
+                            il.Emit(OpCodes.Call, g)
+                        | None -> il.Emit(OpCodes.Ldnull)
+                    | None -> il.Emit(OpCodes.Ldnull)
 
-        | InstanceVar _ ->
-            il.Emit(OpCodes.Ldnull)  // Phase 5
+        // --- Phase 5: instance variable read ---
+        | InstanceVar(name, _) ->
+            let ivarName = if name.StartsWith("@") then name.[1..] else name
+            match ctx.CurrentType with
+            | Some classDef ->
+                let fieldDef = classDef.Fields |> Seq.tryFind (fun f -> f.Name = backingFieldName ivarName)
+                match fieldDef with
+                | Some f ->
+                    il.Emit(OpCodes.Ldarg_0)
+                    il.Emit(OpCodes.Ldfld, f)
+                | None -> il.Emit(OpCodes.Ldnull)
+            | None -> il.Emit(OpCodes.Ldnull)
 
-        | SelfRef _ | SuperRef _ ->
-            il.Emit(OpCodes.Ldnull)  // Phase 5
+        | SelfRef _ ->
+            il.Emit(OpCodes.Ldarg_0)
 
-        // --- Slice 5: Variable declaration ---
+        | SuperRef _ ->
+            il.Emit(OpCodes.Ldnull)  // Phase 6
+
+        // --- Variable declaration ---
         | VarDecl(name, typeAnnot, value, _) ->
-            let clrType = resolveToClrType md typeAnnot
+            let clrType = resolveToClrType typeAnnot
             emitExpr ctx value
             let varDef = VariableDefinition(clrType)
             ctx.Method.Body.Variables.Add(varDef)
@@ -184,10 +314,29 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
             match ctx.Locals.TryGetValue(name) with
             | true, v -> il.Emit(OpCodes.Stloc, v)
             | _       -> il.Emit(OpCodes.Pop)  // discard; type checker should catch undefined
-        | Assign _ ->
-            il.Emit(OpCodes.Ldnull)  // Phase 5: instance var / property / index assignment
 
-        // --- Slice 6: Arithmetic and comparison ---
+        // --- Phase 5: instance variable write ---
+        | Assign(InstanceVarTarget name, value, _) ->
+            let ivarName = if name.StartsWith("@") then name.[1..] else name
+            match ctx.CurrentType with
+            | Some classDef ->
+                let fieldDef = classDef.Fields |> Seq.tryFind (fun f -> f.Name = backingFieldName ivarName)
+                match fieldDef with
+                | Some f ->
+                    il.Emit(OpCodes.Ldarg_0)
+                    emitExpr ctx value
+                    il.Emit(OpCodes.Stfld, f)
+                | None ->
+                    emitExpr ctx value
+                    il.Emit(OpCodes.Pop)
+            | None ->
+                emitExpr ctx value
+                il.Emit(OpCodes.Pop)
+
+        | Assign _ ->
+            il.Emit(OpCodes.Ldnull)  // other assign targets (property, index): Phase 6
+
+        // --- Arithmetic and comparison ---
         | BinaryOp(op, l, r, _) ->
             emitExpr ctx l
             emitExpr ctx r
@@ -213,7 +362,7 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
                 il.Emit(OpCodes.Ldc_I4_0)
                 il.Emit(OpCodes.Ceq)
             | "&&" | "and" ->
-                // Short-circuit: already emitted both sides above (non-short-circuit for Phase 4)
+                // Non-short-circuit for Phase 5 (both sides already emitted above)
                 il.Emit(OpCodes.And)
             | "||" | "or" ->
                 il.Emit(OpCodes.Or)
@@ -235,15 +384,14 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
         | UnaryOp(_, operand, _) ->
             emitExpr ctx operand   // emit operand, ignore unknown unary op
 
-        // --- Slice 6: .to_s / .to_i / .to_f method calls ---
+        // --- .to_s / .to_i / .to_f method calls ---
         | Call(Some recv, "to_s", [], [], None, _) ->
             let vt = clrValueTypeOf ctx recv
             emitExpr ctx recv
             // Box value types with the CORRECT CLR type before calling ToString.
-            // (Box System.Object on an int32 is invalid and produces a null reference.)
             match vt with
             | Some t -> il.Emit(OpCodes.Box, t)
-            | None   -> ()  // Already a reference type — no boxing needed
+            | None   -> ()  // Already a reference type
             il.Emit(OpCodes.Callvirt, objectToString)
 
         | Call(Some recv, "to_i", [], [], None, _) ->
@@ -281,21 +429,78 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
         | Call(None, "puts", [], [], None, _) ->
             il.Emit(OpCodes.Call, importMethod md typeof<System.Console> "WriteLine" [||])
         | Call(None, "print", [], [], None, _) ->
-            () // no-op
+            ()
 
-        // Other calls — Phase 5 stub
-        | Call _ ->
-            il.Emit(OpCodes.Ldnull)
+        // --- Phase 5: user-defined static method call ---
+        | Call(None, name, _, args, _, _) when methodDefMap.ContainsKey("::" + name) ->
+            let methRef = methodDefMap["::" + name]
+            for arg in args do
+                match arg with
+                | PosArg e -> emitExpr ctx e
+                | _ -> ()
+            il.Emit(OpCodes.Call, methRef)
 
-        // Safe navigation — Phase 5 stub
+        // --- Phase 5: ClassName.new(args) → newobj .ctor ---
+        | Call(Some (LocalRef(className, _)), "new", _, args, None, _)
+            when classDefMap.ContainsKey(className) ->
+            let classDef = classDefMap[className]
+            let ctor = classDef.Methods |> Seq.tryFind (fun m -> m.Name = ".ctor")
+            match ctor with
+            | Some ctorDef ->
+                for arg in args do
+                    match arg with
+                    | PosArg e -> emitExpr ctx e
+                    | _ -> ()
+                il.Emit(OpCodes.Newobj, ctorDef)
+            | None ->
+                // No explicit initialize — allocate via parameterless Object..ctor
+                let objCtor = importCtor md typeof<obj> [||]
+                il.Emit(OpCodes.Newobj, objCtor)
+
+        // --- Phase 5: instance method call on known class ---
+        | Call(Some recv, name, _, args, _, _) ->
+            emitExpr ctx recv
+            for arg in args do
+                match arg with
+                | PosArg e -> emitExpr ctx e
+                | _ -> ()
+            // Find the receiver's class TypeDefinition
+            let recvClassDef =
+                match recv with
+                | LocalRef(n, _) ->
+                    match ctx.Locals.TryGetValue(n) with
+                    | true, v ->
+                        match classDefMap.TryGetValue(v.VariableType.Name) with
+                        | true, cd -> Some cd
+                        | _ -> None
+                    | _ -> None
+                | SelfRef _ -> ctx.CurrentType
+                | _ -> None
+            match recvClassDef with
+            | Some cd ->
+                let ilName, _ = mangleName name
+                // Try method name; fall back to getter name for property access
+                let m =
+                    cd.Methods |> Seq.tryFind (fun m -> m.Name = ilName)
+                    |> Option.orElse (cd.Methods |> Seq.tryFind (fun m -> m.Name = "get_" + ilName))
+                match m with
+                | Some methDef -> il.Emit(OpCodes.Callvirt, methDef)
+                | None ->
+                    il.Emit(OpCodes.Pop)  // pop receiver + args off stack
+                    il.Emit(OpCodes.Ldnull)
+            | None ->
+                il.Emit(OpCodes.Pop)
+                il.Emit(OpCodes.Ldnull)
+
+        // Safe navigation — Phase 6
         | SafeNavCall _ ->
             il.Emit(OpCodes.Ldnull)
 
-        // Index — Phase 5 stub
+        // Index — Phase 6
         | Index _ | SafeIndex _ ->
             il.Emit(OpCodes.Ldnull)
 
-        // --- Slice 7: If/Unless branching ---
+        // --- If/Unless branching ---
         | If(cond, thenBranch, elsifs, elseBranch, _) ->
             emitIfChain ctx cond thenBranch elsifs elseBranch
 
@@ -321,14 +526,14 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
             il.Emit(OpCodes.Ret)
 
         | Break _ | Next _ | Retry _ ->
-            ()  // Phase 5
+            ()  // Phase 6
 
         // --- Error handling ---
         | Raise(exn, _) ->
             emitExpr ctx exn
             il.Emit(OpCodes.Throw)
         | BeginRescue _ | InlineRescue _ ->
-            il.Emit(OpCodes.Ldnull)  // Phase 5
+            il.Emit(OpCodes.Ldnull)  // Phase 6
 
         // --- Loops ---
         | While(cond, body, _) ->
@@ -383,7 +588,6 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
 
         // Emit condition
         emitExpr ctx cond
-        // If we have an else or elsif, jump forward when condition is false
         let skipThen = il.Create(OpCodes.Nop)
         il.Emit(OpCodes.Brfalse, skipThen)
         // Then branch
@@ -408,58 +612,81 @@ let emit (program: Program) (options: CompilerOptions) : EmitResult =
         il.Append(endInstr)
 
     // ---------------------------------------------------------------------------
-    // Slice 6: Emit a method declaration with correct return type
-    // ---------------------------------------------------------------------------
-
-    let emitMethod (ownerType: TypeDefinition) (m: MethodDef) =
-        let ilName, _ = mangleName m.Name
-        let attrs =
-            MethodAttributes.Public |||
-            (if m.IsStatic then MethodAttributes.Static else MethodAttributes.HideBySig)
-        let retType = resolveToClrType md m.ReturnType
-        let methDef = MethodDefinition(ilName, attrs, retType)
-
-        // Add parameters
-        for p in m.Params do
-            let pType = resolveToClrType md p.TypeAnnot
-            methDef.Parameters.Add(ParameterDefinition(p.Name, ParameterAttributes.None, pType))
-
-        ownerType.Methods.Add(methDef)
-
-        methDef.Body.InitLocals <- true
-        let il  = methDef.Body.GetILProcessor()
-        let ctx = {
-            IL     = il
-            Method = methDef
-            Locals = System.Collections.Generic.Dictionary<string, VariableDefinition>()
-            Module = md
-        }
-
-        match m.Body with
-        | Some body ->
-            body |> List.iter (fun expr -> emitExpr ctx expr)
-        | None -> ()
-
-        il.Emit(OpCodes.Ret)
-
-    // ---------------------------------------------------------------------------
-    // Walk top-level declarations
+    // Body-emission pass: fill method bodies and emit property accessors
     // ---------------------------------------------------------------------------
 
     let rec emitDecl (ownerType: TypeDefinition) (d: Decl) =
         match d with
-        | MethodDecl m ->
-            emitMethod ownerType { m with IsStatic = true }  // top-level methods are static
-        | ClassDecl c ->
-            let classDef = TypeDefinition(
-                defaultArg options.RootNamespace "",
-                c.Name,
-                TypeAttributes.Public ||| TypeAttributes.Class,
-                objType)
-            md.Types.Add(classDef)
-            c.Members |> List.iter (emitDecl classDef)
-        | _ -> ()  // Other declarations deferred to Phase 5
 
+        | MethodDecl m ->
+            let key = if ownerType = moduleClass then "::" + m.Name else ownerType.Name + "::" + m.Name
+            match methodDefMap.TryGetValue(key) with
+            | true, methDef ->
+                methDef.Body.InitLocals <- true
+                let il = methDef.Body.GetILProcessor()
+                let isInstance = (ownerType <> moduleClass)
+                let ctx = {
+                    IL          = il
+                    Method      = methDef
+                    Locals      = System.Collections.Generic.Dictionary<string, VariableDefinition>()
+                    Module      = md
+                    CurrentType = if isInstance then Some ownerType else None
+                }
+                // For .ctor: call the base Object constructor first
+                if m.Name = "initialize" then
+                    let objCtor = importCtor md typeof<obj> [||]
+                    il.Emit(OpCodes.Ldarg_0)
+                    il.Emit(OpCodes.Call, objCtor)
+                match m.Body with
+                | Some body -> body |> List.iter (fun expr -> emitExpr ctx expr)
+                | None -> ()
+                il.Emit(OpCodes.Ret)
+            | _ -> ()
+
+        | PropertyDecl p ->
+            // Emit getter and (for PropertyRW) setter for the backing field
+            let fieldDef = ownerType.Fields |> Seq.tryFind (fun f -> f.Name = backingFieldName p.Name)
+            match fieldDef with
+            | None -> ()
+            | Some field ->
+                let (_, getterName, setterName) = propertyAccessors p.Name
+                let fieldType = resolveToClrType p.TypeAnnot
+                // Getter
+                let getter = MethodDefinition(
+                    getterName,
+                    MethodAttributes.Public ||| MethodAttributes.HideBySig ||| MethodAttributes.SpecialName,
+                    fieldType)
+                ownerType.Methods.Add(getter)
+                let getterIl = getter.Body.GetILProcessor()
+                getterIl.Emit(OpCodes.Ldarg_0)
+                getterIl.Emit(OpCodes.Ldfld, field)
+                getterIl.Emit(OpCodes.Ret)
+                // Setter (PropertyRW only)
+                if p.Kind = PropertyRW then
+                    let setter = MethodDefinition(
+                        setterName,
+                        MethodAttributes.Public ||| MethodAttributes.HideBySig ||| MethodAttributes.SpecialName,
+                        voidType)
+                    setter.Parameters.Add(ParameterDefinition("value", ParameterAttributes.None, fieldType))
+                    ownerType.Methods.Add(setter)
+                    let setterIl = setter.Body.GetILProcessor()
+                    setterIl.Emit(OpCodes.Ldarg_0)
+                    setterIl.Emit(OpCodes.Ldarg_1)
+                    setterIl.Emit(OpCodes.Stfld, field)
+                    setterIl.Emit(OpCodes.Ret)
+
+        | ClassDecl c ->
+            let classDef = classDefMap[c.Name]
+            // Emit property accessor methods first so method bodies can reference them
+            c.Members |> List.iter (fun m ->
+                match m with PropertyDecl _ -> emitDecl classDef m | _ -> ())
+            // Then emit method bodies
+            c.Members |> List.iter (fun m ->
+                match m with MethodDecl _ -> emitDecl classDef m | _ -> ())
+
+        | _ -> ()
+
+    // Body-emission pass: walk all top-level declarations
     program.Declarations |> List.iter (emitDecl moduleClass)
 
     // If there's a `main` method, set it as the entry point and switch to Console module

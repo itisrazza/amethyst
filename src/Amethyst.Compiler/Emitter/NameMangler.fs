@@ -53,6 +53,12 @@ let propertyAccessors (name: string) : string * string * string =
     let backing = "_" + Char.ToLowerInvariant(pascal.[0]).ToString() + pascal.[1..]
     pascal, "get_" + pascal, "set_" + pascal
 
+/// Returns the IL backing field name for an Amethyst property.
+/// "name" → "_name", "full_name" → "_fullName"
+let backingFieldName (name: string) : string =
+    let pascal = toPascalCase name
+    "_" + Char.ToLowerInvariant(pascal.[0]).ToString() + pascal.[1..]
+
 // ---------------------------------------------------------------------------
 // Reverse lookup: PascalCase → snake_case for .NET interop
 // ---------------------------------------------------------------------------

@@ -135,3 +135,34 @@ let ``full goal program produces no errors`` () =
     let source = "def main(): Void\n  var x: Int = 5 + 3\n  puts x.to_s\n  if x > 7\n    puts \"big\"\n  else\n    puts \"small\"\n  end\nend"
     let diags = checkSource source
     Assert.True(noErrors diags)
+
+// ---------------------------------------------------------------------------
+// Phase 5 — Method resolution + classes
+// ---------------------------------------------------------------------------
+
+[<Fact>]
+let ``calling unknown top-level method emits AM3005`` () =
+    let diags = checkSource "def main(): Void\n  unknown_method()\nend"
+    Assert.True(hasCode "AM3005" diags)
+
+[<Fact>]
+let ``calling defined top-level method produces no AM3005`` () =
+    let diags = checkSource "def add(a: Int, b: Int): Int\n  a + b\nend\ndef main(): Void\n  var r: Int = add(3, 4)\nend"
+    Assert.False(hasCode "AM3005" diags)
+    Assert.True(noErrors diags)
+
+[<Fact>]
+let ``question method returning non-Bool emits AM3007`` () =
+    let diags = checkSource "class Cat\n  def alive?(): String\n    \"yes\"\n  end\nend"
+    Assert.True(hasCode "AM3007" diags)
+
+[<Fact>]
+let ``question method returning Bool produces no AM3007`` () =
+    let diags = checkSource "class Cat\n  property alive: Bool\n  def alive?(): Bool\n    alive\n  end\nend"
+    Assert.False(hasCode "AM3007" diags)
+
+[<Fact>]
+let ``User.new assigned to User variable has no type error`` () =
+    let source = "class User\n  property name: String\n  def initialize(name: String): Void\n    @name = name\n  end\nend\ndef main(): Void\n  var u: User = User.new(\"Alice\")\nend"
+    let diags = checkSource source
+    Assert.True(noErrors diags)

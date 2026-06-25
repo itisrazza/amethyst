@@ -125,3 +125,76 @@ end"""
     Assert.Contains("8", output)
     Assert.Contains("big", output)
     Assert.DoesNotContain("small", output)
+
+// ---------------------------------------------------------------------------
+// Phase 5 — Static method calls + classes
+// ---------------------------------------------------------------------------
+
+[<Fact>]
+let ``static method call with return value is correct`` () =
+    let source = "def add(a: Int, b: Int): Int\n  a + b\nend\ndef main(): Void\n  var r: Int = add(3, 4)\n  puts r.to_s\nend"
+    let output, diags = runProgram source
+    Assert.False(hasErrors diags)
+    Assert.Contains("7", output)
+
+[<Fact>]
+let ``class instantiation and greet method produce correct output`` () =
+    let source = """
+class User
+  property name: String
+  property age: Int
+  def initialize(name: String, age: Int): Void
+    @name = name
+    @age = age
+  end
+  def greet(): String
+    "Hello, I'm #{name}!"
+  end
+end
+def main(): Void
+  var u: User = User.new("Alice", 30)
+  puts u.greet()
+end"""
+    let output, diags = runProgram source
+    Assert.False(hasErrors diags)
+    Assert.Contains("Hello, I'm Alice!", output)
+
+[<Fact>]
+let ``adult? returns True for age 30`` () =
+    let source = """
+class User
+  property age: Int
+  def initialize(age: Int): Void
+    @age = age
+  end
+  def adult?(): Bool
+    age >= 18
+  end
+end
+def main(): Void
+  var u: User = User.new(30)
+  puts u.adult?().to_s
+end"""
+    let output, diags = runProgram source
+    Assert.False(hasErrors diags)
+    Assert.Contains("True", output)
+
+[<Fact>]
+let ``adult? returns False for age 15`` () =
+    let source = """
+class User
+  property age: Int
+  def initialize(age: Int): Void
+    @age = age
+  end
+  def adult?(): Bool
+    age >= 18
+  end
+end
+def main(): Void
+  var u: User = User.new(15)
+  puts u.adult?().to_s
+end"""
+    let output, diags = runProgram source
+    Assert.False(hasErrors diags)
+    Assert.Contains("False", output)

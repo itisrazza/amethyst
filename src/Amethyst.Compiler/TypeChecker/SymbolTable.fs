@@ -81,17 +81,25 @@ let bindLocal (scope: Scope) (name: string) (t: ResolvedType) =
 // ---------------------------------------------------------------------------
 
 type SymbolTable = {
-    Types      : Map<string, TypeDef>
-    Extensions : Map<string, MethodSignature list>
+    Types         : Map<string, TypeDef>
+    Extensions    : Map<string, MethodSignature list>
+    GlobalMethods : Map<string, MethodSignature list>   // Phase 5: top-level methods
 }
 
-let empty = { Types = Map.empty; Extensions = Map.empty }
+let empty = { Types = Map.empty; Extensions = Map.empty; GlobalMethods = Map.empty }
 
 let registerType (table: SymbolTable) (def: TypeDef) =
     { table with Types = Map.add def.FullName def table.Types }
 
 let lookupType (table: SymbolTable) (name: string) : TypeDef option =
     Map.tryFind name table.Types
+
+let registerGlobalMethod (table: SymbolTable) (sig_: MethodSignature) =
+    let existing = table.GlobalMethods |> Map.tryFind sig_.Name |> Option.defaultValue []
+    { table with GlobalMethods = Map.add sig_.Name (existing @ [sig_]) table.GlobalMethods }
+
+let lookupGlobalMethod (table: SymbolTable) (name: string) : MethodSignature list =
+    table.GlobalMethods |> Map.tryFind name |> Option.defaultValue []
 
 let builtinTypes : SymbolTable =
     // Register primitive types
@@ -104,4 +112,4 @@ let builtinTypes : SymbolTable =
                       "Nil"; "Void"; "Never"; "Any"; "Byte"; "UByte"; "UInt"; "ULong";
                       "Range"; "Regex"]
     let types = primitives |> List.fold (fun m n -> Map.add n (mkPrim n) m) Map.empty
-    { Types = types; Extensions = Map.empty }
+    { Types = types; Extensions = Map.empty; GlobalMethods = Map.empty }

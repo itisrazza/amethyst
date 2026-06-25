@@ -83,6 +83,71 @@ let rec isAssignableFrom (target: ResolvedType) (source: ResolvedType) : bool =
 let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResult =
     let diags = System.Collections.Generic.List<Diagnostic>()
 
+    // ---------------------------------------------------------------------------
+    // Pass 1 — Registration: build augmented symbol table from all declarations
+    // Must happen before inner function definitions so closures capture augmented table.
+    // ---------------------------------------------------------------------------
+
+    let buildMethodSig (t: SymbolTable) (m: MethodDef) (isStatic: bool) : MethodSignature =
+        { Name = m.Name
+          Params = m.Params |> List.map (fun p ->
+              { Name = p.Name; Type = resolveTypeRef t p.TypeAnnot
+                IsKeyword = (p.Kind = Keyword); IsVariadic = (p.Kind = Variadic)
+                Default = p.Default.IsSome })
+          ReturnType = resolveTypeRef t m.ReturnType
+          IsStatic = isStatic; IsAsync = m.IsAsync; IsAbstract = m.IsAbstract
+          Visibility = match m.Visibility with
+                       | Public -> "public" | Private -> "private"
+                       | Protected -> "protected" | Internal -> "internal" }
+
+    let mutable symTable = table
+    for decl in program.Declarations do
+        match decl with
+        | MethodDecl m ->
+            let sig_ = buildMethodSig symTable m true
+            symTable <- registerGlobalMethod symTable sig_
+        | ClassDecl c ->
+            // Validate AM3007 (? method not returning Bool) and AM3008 (! collision)
+            let classMethods =
+                c.Members |> List.choose (function MethodDecl m -> Some m | _ -> None)
+            for m in classMethods do
+                let resolvedRet = resolveTypeRef symTable m.ReturnType
+                if m.Name.EndsWith("?") && resolvedRet <> TBool && resolvedRet <> TPending then
+                    diags.Add(QuestionMethodNotBool(m.Name, m.Span) |> toDiagnostic)
+            let bangBases =
+                classMethods
+                |> List.choose (fun m ->
+                    if m.Name.EndsWith("!") then Some m.Name.[0..m.Name.Length-2] else None)
+            let nonBangNames =
+                classMethods
+                |> List.choose (fun m ->
+                    if not (m.Name.EndsWith("!") || m.Name.EndsWith("?")) then Some m.Name else None)
+                |> Set.ofList
+            for baseName in bangBases do
+                if nonBangNames.Contains(baseName) then
+                    diags.Add(BangMethodCollision(baseName, c.Span) |> toDiagnostic)
+            // Build TypeDef from class members
+            let methodMap =
+                classMethods
+                |> List.map (fun m -> m.Name, [buildMethodSig symTable m false])
+                |> Map.ofList
+            let propMap =
+                c.Members
+                |> List.choose (function PropertyDecl p -> Some p | _ -> None)
+                |> List.map (fun p ->
+                    let t = resolveTypeRef symTable p.TypeAnnot
+                    p.Name, (t, t))
+                |> Map.ofList
+            let fieldMap = propMap |> Map.map (fun _ (t, _) -> t)
+            let td : TypeDef = {
+                Kind = TypeKind.Class; Name = c.Name; FullName = c.Name; TypeParams = []
+                Parent = None; Implements = []; Methods = methodMap
+                Properties = propMap; Fields = fieldMap }
+            symTable <- registerType symTable td
+        | _ -> ()
+    // Shadow `table` with the augmented version so inner functions capture it
+    let table = symTable
+
     // Slice 2 — Pure expression type inference (no scope mutation)
     // Used for sub-expression typing where we don't expect new bindings.
     let rec inferType (scope: Scope) (expr: Expr) : ResolvedType =
@@ -98,9 +163,25 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
         | LocalRef(n, sp) ->
             match lookupLocal scope n with
             | Some t -> t
-            | None   ->
-                diags.Add(UndefinedVariable(n, sp) |> toDiagnostic)
-                TError("undefined: " + n)
+            | None ->
+                // Class name used as a value (e.g. User in User.new(...))
+                match lookupType table n with
+                | Some _ -> TClass(n, [])
+                | None ->
+                    // Bareword property or parameterless method on the current class
+                    match scope.CurrentType with
+                    | Some td ->
+                        match td.Properties |> Map.tryFind n with
+                        | Some (getterT, _) -> getterT
+                        | None ->
+                            match td.Methods |> Map.tryFind n with
+                            | Some (sig_ :: _) when sig_.Params.IsEmpty -> sig_.ReturnType
+                            | _ ->
+                                diags.Add(UndefinedVariable(n, sp) |> toDiagnostic)
+                                TError("undefined: " + n)
+                    | None ->
+                        diags.Add(UndefinedVariable(n, sp) |> toDiagnostic)
+                        TError("undefined: " + n)
 
         | BinaryOp(op, l, r, sp) ->
             match op with
@@ -133,7 +214,7 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
         | UnaryOp("~", operand, _)    -> inferType scope operand
         | UnaryOp(_, _, _)            -> TAny
 
-        | Call(recv, name, _, args, block, _) ->
+        | Call(recv, name, _, args, block, sp) ->
             // Always check receiver and arguments for sub-expression errors (e.g. AM3001)
             recv |> Option.iter (fun r -> inferType scope r |> ignore)
             for arg in args do
@@ -149,7 +230,29 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
             | Some _, "to_s"  -> TString
             | Some _, "to_i"  -> TInt
             | Some _, "to_f"  -> TFloat
-            | _               -> TAny  // Phase 4 fallback; Phase 5 adds method lookup
+            | None, methodName ->
+                match lookupGlobalMethod table methodName with
+                | sig_ :: _ -> sig_.ReturnType
+                | [] ->
+                    diags.Add(MethodNotFound("(top-level)", methodName, sp) |> toDiagnostic)
+                    TError("method not found: " + methodName)
+            | Some (LocalRef(className, _)), "new" ->
+                match lookupType table className with
+                | Some _ -> TClass(className, [])
+                | None   -> TAny
+            | Some recvExpr, methodName ->
+                let recvType = inferType scope recvExpr
+                match recvType with
+                | TClass(className, _) ->
+                    match lookupType table className with
+                    | Some td ->
+                        match td.Methods |> Map.tryFind methodName with
+                        | Some (sig_ :: _) -> sig_.ReturnType
+                        | _ ->
+                            diags.Add(MethodNotFound(className, methodName, sp) |> toDiagnostic)
+                            TError("method not found")
+                    | None -> TAny
+                | _ -> TAny
 
         | Ternary(_, thenE, elseE, _) ->
             let t1 = inferType scope thenE
@@ -168,9 +271,19 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
         | TupleLiteral _  -> TTuple []
         | RangeLiteral _  -> TRange
 
-        | SelfRef _  -> TAny  // Phase 5: use CurrentType
+        | SelfRef _ ->
+            match scope.CurrentType with
+            | Some td -> TClass(td.Name, [])
+            | None    -> TAny
         | SuperRef _ -> TAny
-        | InstanceVar _ -> TAny  // Phase 5: field lookup
+        | InstanceVar(name, _) ->
+            let ivarName = if name.StartsWith("@") then name.[1..] else name
+            match scope.CurrentType with
+            | Some td ->
+                match td.Fields |> Map.tryFind ivarName with
+                | Some t -> t
+                | None   -> TAny
+            | None -> TAny
 
         | Await(inner, _) -> inferType scope inner  // simplified; Phase 5: unwrap TTask
 
@@ -271,6 +384,19 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
             checkExprs bodyScope body |> ignore
             TVoid
 
+        // Instance variable assignment: check against field type
+        | Assign(InstanceVarTarget name, value, sp) ->
+            let ivarName = if name.StartsWith("@") then name.[1..] else name
+            let inferredT = inferType !scope value
+            match (!scope).CurrentType with
+            | Some td ->
+                match td.Fields |> Map.tryFind ivarName with
+                | Some existingT when not (isAssignableFrom existingT inferredT) ->
+                    diags.Add(TypeMismatch(displayName existingT, displayName inferredT, sp) |> toDiagnostic)
+                | _ -> ()
+            | None -> ()
+            inferredT
+
         // Default: delegate to pure inferType
         | other -> inferType !scope other
 
@@ -294,7 +420,11 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
                 checkExprs methodScope body |> ignore
             | None -> ()
         | ClassDecl c ->
-            c.Members |> List.iter (checkDecl parentScope)
+            let classScope =
+                match lookupType table c.Name with
+                | Some td -> { parentScope with CurrentType = Some td }
+                | None    -> parentScope
+            c.Members |> List.iter (checkDecl classScope)
         | StructDecl s ->
             s.Members |> List.iter (checkDecl parentScope)
         | EnumDecl e ->
