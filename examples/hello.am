@@ -1,3 +1,16 @@
+class Greeter
+  property name: String
+
+  def initialize(name: String): Void
+    @name = name
+  end
+
+  def greet: Void
+    puts "Hi, #{name}"
+  end
+end
+
 def main: Void
-  puts "Hello, world!"
+  greeter = Greeter.new("Razz")
+  greeter.greet
 end
