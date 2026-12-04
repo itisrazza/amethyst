@@ -70,6 +70,27 @@ Available methods include: `map`, `select`, `reject`, `reduce`, `each_with_index
 `min_by`, `max_by`, `sort`, `sort_by`, `group_by`, `zip`, `take`, `drop`,
 `each_slice`, `each_cons`, `to_array`, `to_hash`.
 
+### `Disposable`
+
+`Disposable` is Amethyst's name for .NET's `System.IDisposable`. Amethyst types adopt it
+with `implements Disposable` and define `dispose`. .NET types that implement
+`IDisposable` are already `Disposable`.
+
+`use` passes the object to a block and calls `dispose` when the block finishes, however
+it finishes: normally, by raising, or through a non-local `return` or `break`. It takes
+the place of C#'s `using` statement:
+
+```amethyst
+StreamReader.new("data.csv").use do |reader|
+  puts reader.read_to_end
+end
+```
+
+#### Open Questions [TBD]
+
+- What `use` returns (for example, the block's value)
+- Asynchronous disposal (`System.IAsyncDisposable`)
+
 ### String Extensions
 
 Common string utilities on top of `System.String`.

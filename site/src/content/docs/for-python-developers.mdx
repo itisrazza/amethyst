@@ -270,7 +270,23 @@ end
 
 </div>
 
-There's no `with` statement. Use `ensure` to clean up.
+There's no `with` statement. Instead, objects that need cleaning up are `Disposable`,
+and [`use`](reference/standard-library.md#disposable) does what `with` does:
+
+<div class="compare">
+
+```python title="Python"
+with open("data.csv") as f:
+    print(f.read())
+```
+
+```amethyst title="Amethyst"
+StreamReader.new("data.csv").use do |reader|
+  puts reader.read_to_end
+end
+```
+
+</div>
 
 ## Async
 

@@ -246,6 +246,7 @@ They're less general than computation expressions, but they're how you write a D
 | `(1, "a")`, `fst pair` | `(1, "a")`, `pair.0` |
 | `failwith "oops"` | `raise "oops"` |
 | `try … with` | `begin … rescue … end` |
+| `use reader = new StreamReader(path)` | `StreamReader.new(path).use do \|reader\| … end`, on anything [`Disposable`](reference/standard-library.md#disposable) |
 | `printfn "%d" count` | `puts count`, or `"#{count}"` for formatting |
 | Significant whitespace | `end`. Indent however you like; the compiler isn't watching |
 | Units of measure | None. Your metres and your feet will have to trust each other |

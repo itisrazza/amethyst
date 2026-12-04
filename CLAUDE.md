@@ -179,6 +179,7 @@ Do not re-open these without explicit user direction.
 - `async`/`await` as first-class keywords; return type is written unwrapped (`String` not `Task[String]`)
 - `out`/`ref` are explicit keywords at call sites only
 - Unsafe pointers are `Pointer[T]`, compiled to C#'s `T*`
+- `System.IDisposable` is `Disposable`; `obj.use { |o| … }` disposes of `obj` however the block exits (replaces C#'s `using`)
 
 ## Implementation Status
 

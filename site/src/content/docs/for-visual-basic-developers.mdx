@@ -278,6 +278,7 @@ makes you say what happens instead: `value = risky_method rescue fallback`.
 | `<Serializable>` | `@[Serializable]` |
 | `Function(x) x * 2` | `{ \|x\| x * 2 }` or `->(x: Int) { x * 2 }` |
 | `Async Function … As Task(Of String)` | `async def …: String` |
+| `Using reader As New StreamReader(path)` | `StreamReader.new(path).use do \|reader\| … end`, on anything [`Disposable`](reference/standard-library.md#disposable) |
 | `For Each name In names` | `for name in names`, or `names.each { \|name\| … }` |
 | `' comment` and `REM` | `# comment`. `REM` is not coming back |
 | `_` line continuation | Not needed inside brackets, where newlines are ignored |

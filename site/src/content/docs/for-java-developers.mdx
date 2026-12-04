@@ -198,8 +198,17 @@ end
 
 </div>
 
-There's no try-with-resources. Close things in `ensure`. See
-[Error Handling](reference/error-handling.md).
+Instead of try-with-resources, call [`use`](reference/standard-library.md#disposable) on anything `Disposable`, .NET's
+equivalent of `AutoCloseable`. It closes the resource when the block finishes, however
+it finishes:
+
+```amethyst
+StreamReader.new("data.csv").use do |reader|
+  puts reader.read_to_end
+end
+```
+
+See [Error Handling](reference/error-handling.md) for the rest.
 
 ## Streams
 

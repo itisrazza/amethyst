@@ -358,6 +358,9 @@ end
 </div>
 
 For one-liners, `value = risky_method rescue fallback` replaces a whole `try`/`catch`.
+Instead of a `using` statement, call [`use`](reference/standard-library.md#disposable) with a block:
+`StreamReader.new(path).use do |reader| … end` disposes of the reader however the block
+finishes.
 See [Error Handling](reference/error-handling.md).
 
 ## Pattern matching
