@@ -58,6 +58,8 @@ The parser disambiguates by context (parameter declaration vs expression).
 
 Protocols are pure contracts with optional default implementations, equivalent to C#
 interfaces. Methods without a body must be implemented by the conforming type.
+A protocol compiles to a .NET interface whose name has an `I` prefix: `Comparable[T]`
+is `IComparable<T>` to C#. See [.NET Naming Interop](overview.md#protocols).
 
 ```amethyst
 protocol Comparable[T]

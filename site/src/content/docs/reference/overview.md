@@ -96,6 +96,26 @@ def sort!: Void            # SortInPlace
 In-place `!` methods return `Void`, unlike Ruby's, which return `nil` when nothing
 changed.
 
+### Protocols
+
+A [protocol](modules.md#protocols) compiles to a .NET interface, and its name gains the
+`I` prefix that .NET interfaces use:
+
+| Amethyst | .NET |
+|---|---|
+| `protocol Shape` | `interface IShape` |
+| `protocol Drawable[T]` | `interface IDrawable<T>` |
+
+Going the other way, a .NET interface's name loses its `I` in Amethyst, so
+`System.IDisposable` is [`Disposable`](standard-library.md#disposable).
+
+#### Open Questions [TBD]
+
+- Whether the original `I` name is also accepted in Amethyst
+- How interfaces whose names don't start with `I` and a capital letter are named
+- Name clashes, such as a .NET namespace that has both a `Shape` class and an `IShape`
+  interface
+
 `@[Alias("...")]` overrides any generated name.
 
 ## Status
