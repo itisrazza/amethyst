@@ -85,3 +85,11 @@ let check
     let checkResult = TypeChecker.TypeChecker.check program table options.NullSafety
     checkResult.Diagnostics |> List.iter diags.Add
     diags |> Seq.toList
+
+/// Lex + parse only. Returns the program and any lexer/parser diagnostics.
+let parse (source: string) (file: string) : Amethyst.Compiler.Parser.Ast.Program * Diagnostic list =
+    let tokens, lexErrors = Lexer.Lexer.tokenise source file
+    let program, parseErrors = Parser.Parser.parse tokens file
+    program,
+    (lexErrors |> List.map Amethyst.Compiler.Lexer.LexerError.toDiagnostic)
+    @ (parseErrors |> List.map Amethyst.Compiler.Parser.ParseError.toDiagnostic)

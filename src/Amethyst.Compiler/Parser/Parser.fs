@@ -13,9 +13,14 @@ type private ParserState = {
     Tokens  : Token array
     mutable Pos    : int
     mutable Errors : ParseError list
+    /// Names known to be local variables in the current method (Ruby-style):
+    /// an identifier that is a local is never parsed as a paren-less call.
+    mutable Locals : Set<string>
+    /// True while parsing a protocol body, where `def` lines without a body are allowed.
+    mutable InProtocol : bool
 }
 
-let private create tokens = { Tokens = tokens; Pos = 0; Errors = [] }
+let private create tokens = { Tokens = tokens; Pos = 0; Errors = []; Locals = Set.empty; InProtocol = false }
 
 let private peek (p: ParserState) offset =
     let i = p.Pos + offset
@@ -54,6 +59,28 @@ let private expectNewlineOrSemi (p: ParserState) =
     | kind -> addError p (UnexpectedToken (kind, "newline or ';'", currentSpan p))
 
 let private zeroSpan p = currentSpan p
+
+/// True when there is whitespace between the previous token and the current one.
+let private spaceBefore (p: ParserState) =
+    p.Pos > 0 &&
+    (let prev = p.Tokens.[p.Pos - 1].Span
+     let cur = (current p).Span
+     cur.Offset > prev.Offset + prev.Length || cur.Line <> prev.Line)
+
+/// True when there is whitespace between the current token and the next one.
+let private spaceAfter (p: ParserState) =
+    let cur = (current p).Span
+    let nxt = (peek p 1).Span
+    nxt.Offset > cur.Offset + max 1 cur.Length || nxt.Line <> cur.Line
+
+let private addLocal (p: ParserState) name = p.Locals <- Set.add name p.Locals
+
+let rec private bindTargetNames (t: DestructureTarget) =
+    match t with
+    | BindTarget (n, _) -> [n]
+    | SplatTarget inner -> bindTargetNames inner
+    | TupleTarget items -> items |> List.collect bindTargetNames
+    | Discard -> []
 
 // ---------------------------------------------------------------------------
 // Forward declarations (F# requires these for mutual recursion)
@@ -95,24 +122,27 @@ and private parseSimpleType (p: ParserState) : TypeRef =
     | Ident name ->
         advance p |> ignore
         // An identifier ending with '?' was lexed as a single token — strip it and mark nullable
-        let baseName = if name.EndsWith("?") then name.[0..name.Length - 2] else name
-        let wasNullableSuffix = name.EndsWith("?")
-        // Check for namespace qualifier: MyApp::Models::User
-        let mutable result = Named (baseName, [])
-        while check p ColonColon do
+        let mutable path = [name]
+        // Namespace qualifier: MyApp::Models::User
+        while check p ColonColon && (match (peek p 1).Kind with Ident _ -> true | _ -> false) do
             advance p |> ignore
             match currentKind p with
-            | Ident next ->
-                advance p |> ignore
-                result <- Qualified (baseName, Named (next, []))  // simplified; full nesting handled below
+            | Ident next -> advance p |> ignore; path <- path @ [next]
             | _ -> ()
-        // Parse generic args: Array[T], Hash[K, V]
-        if check p LBracket then
-            advance p |> ignore
-            let args = parseTypeList p
-            expect p RBracket "']'" |> ignore
-            // Re-wrap with generic args
-            result <- Named (baseName, args)
+        let last = List.last path
+        let wasNullableSuffix = last.EndsWith("?")
+        let lastName = if wasNullableSuffix then last.[0..last.Length - 2] else last
+        // Generic args: Array[T], Hash[K, V]
+        let args =
+            if not wasNullableSuffix && check p LBracket then
+                advance p |> ignore
+                let a = parseTypeList p
+                expect p RBracket "']'" |> ignore
+                a
+            else []
+        let inner = Named (lastName, args)
+        let result =
+            List.foldBack (fun q acc -> Qualified (q, acc)) (List.take (path.Length - 1) path) inner
         if wasNullableSuffix then Nullable result else result
     | _ ->
         addError p (InvalidSyntax ("Expected a type", currentSpan p))
@@ -202,10 +232,18 @@ and private parseParam (p: ParserState) : Param =
             advance p |> ignore
             let typeAnnot =
                 if check p Colon then advance p |> ignore; parseTypeRef p else Inferred
-            { Name = "@" + n; Kind = Positional; TypeAnnot = typeAnnot; Default = None; ShortAssign = true; Span = span }
+            let def = if matchTok p TokenKind.Assign then Some (parseExpr p) else None
+            { Name = "@" + n; Kind = Positional; TypeAnnot = typeAnnot; Default = def; ShortAssign = true; Span = span }
         | _ ->
             addError p (InvalidSyntax ("Expected instance variable name after '@' in parameter", currentSpan p))
             { Name = "_"; Kind = Positional; TypeAnnot = Inferred; Default = None; ShortAssign = false; Span = span }
+    | Ident name when name.StartsWith("@") ->
+        advance p |> ignore
+        let n = name.Substring(1)
+        let typeAnnot =
+            if check p Colon then advance p |> ignore; parseTypeRef p else Inferred
+        let def = if matchTok p TokenKind.Assign then Some (parseExpr p) else None
+        { Name = "@" + n; Kind = Positional; TypeAnnot = typeAnnot; Default = def; ShortAssign = true; Span = span }
     | Ident name ->
         advance p |> ignore
         match currentKind p with
@@ -278,6 +316,7 @@ and private parseBlockParams (p: ParserState) : DestructureTarget list =
                     acc <- parseDestructureTarget p :: acc
                 List.rev acc
         expect p Pipe "closing '|'" |> ignore
+        for t in ``params`` do for n in bindTargetNames t do addLocal p n
         ``params``
     else []
 
@@ -328,38 +367,138 @@ and private parseBody (p: ParserState) (stoppers: TokenKind list) : Expr list =
             | _ -> ()
     List.rev stmts
 
+and private isStatementEnd (p: ParserState) =
+    match currentKind p with
+    | Newline | Semicolon | Eof | KwEnd | KwElse | KwElsif | KwWhen | KwEnsure | KwRescue
+    | KwIf | KwUnless | RBrace | KwThen -> true
+    | _ -> false
+
+/// Looks ahead (without consuming or reporting errors) for a destructuring target list
+/// followed by `=`: `a, b =`, `first, *rest =`, `(a, b), c =`, `name: String, age: Int =`.
+/// Returns the number of tokens up to and including `=`, or None.
+and private scanTargets (p: ParserState) : int option =
+    let kindAt i = (peek p i).Kind
+    let isTypeStart i = match kindAt i with Ident n -> System.Char.IsUpper n.[0] | LParen -> true | _ -> false
+    // skip a type annotation starting at i (very approximate: idents, ::, [...], ?)
+    let rec skipType i depth =
+        match kindAt i with
+        | Ident _ | ColonColon | QuestionMark | Arrow | KwWith -> skipType (i + 1) depth
+        | LBracket | LParen -> skipType (i + 1) (depth + 1)
+        | RBracket | RParen when depth > 0 -> skipType (i + 1) (depth - 1)
+        | Comma when depth > 0 -> skipType (i + 1) depth
+        | _ -> i
+    let rec target i =
+        match kindAt i with
+        | Star -> target (i + 1)
+        | Ident n when not (n.StartsWith("@")) ->
+            if kindAt (i + 1) = Colon && isTypeStart (i + 2) then Some (skipType (i + 2) 0)
+            else Some (i + 1)
+        | Ident _ -> Some (i + 1)
+        | LParen ->
+            match targets (i + 1) with
+            | Some (j, _) when kindAt j = RParen -> Some (j + 1)
+            | _ -> None
+        | _ -> None
+    and targets i =
+        match target i with
+        | Some j ->
+            let mutable j = j
+            let mutable count = 1
+            let mutable ok = true
+            while ok && kindAt j = Comma do
+                match target (j + 1) with
+                | Some k -> j <- k; count <- count + 1
+                | None -> ok <- false
+            if ok then Some (j, count) else None
+        | None -> None
+    match targets 0 with
+    | Some (j, count) when kindAt j = TokenKind.Assign ->
+        let hasSplat = kindAt 0 = Star
+        if count > 1 || hasSplat then Some (j + 1) else None
+    | _ -> None
+
+and private parseTargetList (p: ParserState) : DestructureTarget list =
+    let first = parseDestructureTarget p
+    let mutable acc = [first]
+    while check p Comma do
+        advance p |> ignore
+        acc <- parseDestructureTarget p :: acc
+    List.rev acc
+
+/// Parses a right-hand side, collecting `a, b` into a tuple: `x, y = y, x`.
+and private parseRhs (p: ParserState) : Expr =
+    let span = currentSpan p
+    let first = parseAssign p
+    if check p Comma then
+        let mutable items = [first]
+        while check p Comma do
+            advance p |> ignore
+            items <- parseAssign p :: items
+        TupleLiteral (List.rev items, span)
+    else
+        withInlineRescue p first
+
+and private withInlineRescue (p: ParserState) (e: Expr) : Expr =
+    if check p KwRescue then
+        let span = currentSpan p
+        advance p |> ignore
+        InlineRescue (e, parseTernary p, span)
+    else e
+
 and private parseStatement (p: ParserState) : Expr =
     let span = currentSpan p
     match currentKind p with
     | KwReturn ->
         advance p |> ignore
         let value =
-            match currentKind p with
-            | Newline | Semicolon | Eof | KwEnd | KwElse | KwElsif | KwWhen | KwEnsure | KwRescue
-            | KwIf | KwUnless -> None
-            | _ -> Some (parseExpr p)
+            if isStatementEnd p then None
+            else Some (parseRhs p)
         let expr = Return (value, span)
         parsePostfix p expr
     | KwBreak ->
         advance p |> ignore
-        let value =
-            match currentKind p with
-            | Newline | Semicolon | Eof | KwEnd | KwIf | KwUnless -> None
-            | _ -> Some (parseExpr p)
+        let value = if isStatementEnd p then None else Some (parseExpr p)
         parsePostfix p (Break (value, span))
     | KwNext ->
         advance p |> ignore
-        let value =
-            match currentKind p with
-            | Newline | Semicolon | Eof | KwEnd | KwIf | KwUnless -> None
-            | _ -> Some (parseExpr p)
+        let value = if isStatementEnd p then None else Some (parseExpr p)
         parsePostfix p (Next (value, span))
     | KwRaise ->
         advance p |> ignore
-        let exn = parseExpr p
-        parsePostfix p (Raise (exn, span))
-    | KwRetry -> advance p |> ignore; Retry span
-    | _ -> parsePostfix p (parseExpr p)
+        if isStatementEnd p then
+            parsePostfix p (Raise (NilLiteral span, span))   // bare `raise` re-raises
+        else
+            let exn = parseExpr p
+            let exn =
+                if check p Comma then
+                    advance p |> ignore
+                    let msg = parseExpr p
+                    Call (Some exn, "new", [], [PosArg msg], None, span)
+                else exn
+            parsePostfix p (Raise (exn, span))
+    | KwRetry -> advance p |> ignore; parsePostfix p (Retry span)
+    | Ident name when not (name.StartsWith("@")) && (peek p 1).Kind = Colon
+                      && (match (peek p 2).Kind with
+                          | Ident t -> System.Char.IsUpper t.[0]
+                          | LParen | KwSelf -> true
+                          | _ -> false)
+                      && (scanTargets p).IsNone ->
+        // Typed local: `count: Int = 0` (or `x: Float` in a struct body)
+        advance p |> ignore; advance p |> ignore
+        let t = parseTypeRef p
+        addLocal p name
+        let value =
+            if matchTok p TokenKind.Assign then Some (withInlineRescue p (parseExpr p)) else None
+        parsePostfix p (TypedLocal (name, t, value, span))
+    | _ ->
+        match scanTargets p with
+        | Some _ ->
+            let targets = parseTargetList p
+            expect p TokenKind.Assign "'='" |> ignore
+            for t in targets do for n in bindTargetNames t do addLocal p n
+            let rhs = parseRhs p
+            parsePostfix p (MultiAssign (targets, rhs, span))
+        | None -> parsePostfix p (withInlineRescue p (parseExpr p))
 
 // ---------------------------------------------------------------------------
 // Expression hierarchy (precedence climbing)
@@ -374,29 +513,26 @@ and private exprToBindTarget (e: Expr) : DestructureTarget =
 and private parseAssign (p: ParserState) : Expr =
     let span = currentSpan p
     let left = parseTernary p
-    // Multi-assignment: a, b = rhs
-    if check p Comma then
-        match left with
-        | LocalRef _ | InstanceVar _ ->
-            let mutable targets = [exprToBindTarget left]
-            while check p Comma do
-                advance p |> ignore
-                targets <- exprToBindTarget (parseTernary p) :: targets
-            if check p TokenKind.Assign then
-                advance p |> ignore
-                MultiAssign (List.rev targets, parseAssign p, span)
-            else
-                left  // not actually a multi-assign; return what we have
-        | _ -> left
-    elif check p TokenKind.Assign then
+    if check p TokenKind.Assign then
         advance p |> ignore
-        let right = parseAssign p
+        skipNewlines p
+        let right = withInlineRescue p (parseAssign p)
         match left with
-        | LocalRef (n, _)    -> Ast.Assign (LocalTarget n, right, span)
+        | LocalRef (n, _)    -> addLocal p n; Ast.Assign (LocalTarget n, right, span)
         | InstanceVar (n, _) -> Ast.Assign (InstanceVarTarget n, right, span)
         | Index (r, i, _)    -> Ast.Assign (IndexTarget (r, i), right, span)
         | Call (Some r, name, [], [], None, _) -> Ast.Assign (PropertyTarget (r, name), right, span)
-        | _ -> left
+        | HashLiteral (entries, _) ->
+            let pairs =
+                entries |> List.map (fun (k, v) ->
+                    let key = match k with SymbolLiteral (n, _) -> n | _ -> "?"
+                    let local = match v with LocalRef (n, _) -> n | _ -> key
+                    addLocal p local
+                    key, local)
+            HashDestructure (pairs, right, span)
+        | _ ->
+            addError p (InvalidSyntax ("Invalid assignment target", span))
+            left
     else
         match currentKind p with
         | PlusEq | MinusEq | StarEq | SlashEq | PercentEq | StarStarEq
@@ -408,6 +544,7 @@ and private parseAssign (p: ParserState) : Expr =
                      | AmpEq   -> "&" | PipeEq  -> "|" | CaretEq -> "^"
                      | LtLtEq  -> "<<" | GtGtEq -> ">>" | AndEq -> "&&"
                      | OrEq    -> "||" | _ -> "?"
+            skipNewlines p
             let right = parseAssign p
             let target =
                 match left with
@@ -527,6 +664,7 @@ and private parseUnary (p: ParserState) : Expr =
     | Minus -> advance p |> ignore; UnaryOp ("-", parsePower p, span)
     | Plus  -> advance p |> ignore; UnaryOp ("+", parsePower p, span)
     | Tilde -> advance p |> ignore; UnaryOp ("~", parsePower p, span)
+    | Caret | HatIndex -> advance p |> ignore; UnaryOp ("^", parsePower p, span)
     | _     -> parsePower p
 
 and private parsePower (p: ParserState) : Expr =
@@ -558,6 +696,49 @@ and private parsePostfix (p: ParserState) (expr: Expr) : Expr =
 // Postfix expressions: calls, indexing, member access, safe navigation
 // ---------------------------------------------------------------------------
 
+/// A method name after `.` or `&.`: identifiers, keywords (`use`, `end`), tuple
+/// indices (`pair.0`) and operator names (`[]?`, `+`, `<=>`).
+and private parseMemberName (p: ParserState) : string option =
+    let tok = current p
+    match tok.Kind with
+    | Ident n -> advance p |> ignore; Some n
+    | IntLit v -> advance p |> ignore; Some (string v)
+    | LBracket when (peek p 1).Kind = RBracket ->
+        advance p |> ignore; advance p |> ignore
+        if check p QuestionMark && not (spaceBefore p) then advance p |> ignore; Some "[]?"
+        elif check p TokenKind.Assign && not (spaceBefore p) then advance p |> ignore; Some "[]="
+        else Some "[]"
+    | k ->
+        match operatorName k with
+        | Some op -> advance p |> ignore; Some op
+        | None ->
+            match Amethyst.Compiler.Lexer.Lexer.keywordName k with
+            | Some kw -> advance p |> ignore; Some kw
+            | None -> None
+
+and private operatorName (k: TokenKind) : string option =
+    match k with
+    | Plus -> Some "+" | Minus -> Some "-" | Star -> Some "*" | Slash -> Some "/"
+    | Percent -> Some "%" | StarStar -> Some "**" | Eq -> Some "==" | NotEq -> Some "!="
+    | Lt -> Some "<" | LtEq -> Some "<=" | Gt -> Some ">" | GtEq -> Some ">="
+    | Spaceship -> Some "<=>" | LtLt -> Some "<<" | GtGt -> Some ">>"
+    | Amp -> Some "&" | Pipe -> Some "|" | Caret -> Some "^" | Tilde -> Some "~"
+    | _ -> None
+
+/// Arguments for a call: `(args)` directly after the name, or paren-less args.
+and private parseArgsAndBlock (p: ParserState) : CallArg list * Block option =
+    if check p LParen && not (spaceBefore p) then
+        advance p |> ignore
+        skipNewlines p
+        let a = parseCallArgs p
+        skipNewlines p
+        expect p RParen "')'" |> ignore
+        a, parseBlock p
+    elif canBeCallArg p then
+        let a = parseCallArgs p
+        a, parseBlock p
+    else [], parseBlock p
+
 and private parsePostfixExpr (p: ParserState) : Expr =
     let mutable expr = parsePrimary p
     let mutable cont = true
@@ -567,40 +748,36 @@ and private parsePostfixExpr (p: ParserState) : Expr =
         | Dot ->
             advance p |> ignore
             let name =
-                match currentKind p with
-                | Ident n -> advance p |> ignore; n
-                | KwNew   -> advance p |> ignore; "new"
-                | _       ->
+                match parseMemberName p with
+                | Some n -> n
+                | None ->
                     addError p (InvalidSyntax ("Expected method name after '.'", span))
                     advance p |> ignore; "?"
             let typeArgs = parseTypeArgs p
-            let args, block =
-                if check p LParen then
-                    advance p |> ignore
-                    let a = parseCallArgs p
-                    expect p RParen "')'" |> ignore
-                    a, parseBlock p
-                elif canBeCallArg p then
-                    parseCallArgs p, parseBlock p
-                else [], parseBlock p
+            let args, block = parseArgsAndBlock p
             expr <- Call (Some expr, name, typeArgs, args, block, span)
         | AmpersandDot ->
             advance p |> ignore
-            let name =
-                match currentKind p with
-                | Ident n -> advance p |> ignore; n
-                | _ -> advance p |> ignore; "?"
-            let args =
-                if check p LParen then
+            if check p LBracket then
+                advance p |> ignore
+                let idx = parseExpr p
+                expect p RBracket "']'" |> ignore
+                expr <- SafeIndex (expr, idx, span)
+            else
+                match operatorName (currentKind p) with
+                | Some op ->
                     advance p |> ignore
-                    let a = parseCallArgs p
-                    expect p RParen "')'" |> ignore
-                    a
-                else []
-            expr <- SafeNavCall (expr, name, args, span)
-        | LBracket ->
+                    let arg = parseUnary p
+                    expr <- SafeNavCall (expr, op, [PosArg arg], span)
+                | None ->
+                    let name = match parseMemberName p with Some n -> n | None -> advance p |> ignore; "?"
+                    let args, _ = parseArgsAndBlock p
+                    expr <- SafeNavCall (expr, name, args, span)
+        | LBracket when not (spaceBefore p) ->
             advance p |> ignore
+            skipNewlines p
             let idx = parseExpr p
+            skipNewlines p
             expect p RBracket "']'" |> ignore
             expr <- Index (expr, idx, span)
         | _ -> cont <- false
@@ -608,13 +785,17 @@ and private parsePostfixExpr (p: ParserState) : Expr =
 
 and private parseTypeArgs (p: ParserState) : TypeRef list =
     // Type args use [] syntax: method[T](...)
-    if check p LBracket then
+    if check p LBracket && not (spaceBefore p) then
         // Disambiguate: is this a type arg list or an index?
-        // Heuristic: if the content starts with an uppercase identifier or known type keyword, treat as type arg.
+        // Heuristic: if the content starts with an uppercase identifier, treat as type args.
         let ahead = (peek p 1).Kind
         let looksLikeType =
             match ahead with
-            | Ident n when n.Length > 0 && System.Char.IsUpper n.[0] -> true
+            | Ident n when n.Length > 0 && System.Char.IsUpper n.[0] ->
+                // `ages[KEY]` stays an index when followed by something other than ] , [ ::
+                (match (peek p 2).Kind with
+                 | RBracket | Comma | LBracket | ColonColon | QuestionMark -> true
+                 | _ -> false)
             | KwSelf | KwSuper -> true
             | _ -> false
         if looksLikeType then
@@ -628,16 +809,38 @@ and private parseTypeArgs (p: ParserState) : TypeRef list =
 and private canBeCallArg (p: ParserState) =
     // A call arg can follow a method name without parens if the next token is a value.
     match currentKind p with
-    | IntLit _ | FloatLit _ | StringLit _ | RawStringLit _ | CharLit _ | SymbolLit _
-    | TrueLit | FalseLit | NilLit | LBracket | LBrace | Colon | Amp
-    | Ident _ | KwSelf | KwSuper | LParen | Minus | Not2 -> true
+    | IntLit _ | FloatLit _ | SuffixedNumLit _ | StringLit _ | RawStringLit _ | CharLit _ | SymbolLit _
+    | RegexLit _ | TrueLit | FalseLit | NilLit | KwNil | KwTrue | KwFalse
+    | Ident _ | KwSelf | KwSuper | Arrow | KwAwait | AmpersandColon | KwNot | KwAsync -> true
+    | Not2 -> not (spaceAfter p)
+    | LBracket | LParen -> spaceBefore p
+    | Minus | Amp | Star | StarStar | Caret -> spaceBefore p && not (spaceAfter p)
+    | Dot -> spaceBefore p && (match (peek p 1).Kind with Ident _ -> not (spaceAfter p) | _ -> false)
     | _ -> false
+
+and private parseBlockPass (p: ParserState) : CallArg =
+    let span = currentSpan p
+    if check p AmpersandColon then
+        advance p |> ignore
+        match parseMemberName p with
+        | Some n -> PosArg (BlockPass (PassSymbol n, span))
+        | None -> PosArg (BlockPass (PassSymbol "_", span))
+    else
+        advance p |> ignore   // &
+        let e = parsePostfixExpr p
+        let pass =
+            match e with
+            | LocalRef (n, _) -> PassVariable n
+            | Call (None, "method", [], [PosArg (SymbolLiteral (n, _))], None, _) -> PassMethod (None, n)
+            | Call (Some r, "method", [], [PosArg (SymbolLiteral (n, _))], None, _) -> PassMethod (Some r, n)
+            | other -> PassExpr other
+        PosArg (BlockPass (pass, span))
 
 and private parseCallArgs (p: ParserState) : CallArg list =
     let mutable args = []
     let isEnd () =
         match currentKind p with
-        | RParen | RBracket | Newline | Semicolon | Eof | KwDo | LBrace -> true
+        | RParen | RBracket | Newline | Semicolon | Eof | KwDo | LBrace | KwThen -> true
         | _ -> false
     let mutable more = not (isEnd ())
     while more do
@@ -645,30 +848,28 @@ and private parseCallArgs (p: ParserState) : CallArg list =
             match currentKind p with
             | StarStar ->
                 advance p |> ignore
-                DoubleSplatArg (parseExpr p)
+                DoubleSplatArg (parseTernary p)
             | Star ->
                 advance p |> ignore
-                SplatArg (parseExpr p)
-            | Amp ->
+                SplatArg (parseTernary p)
+            | Amp | AmpersandColon -> parseBlockPass p
+            | Ident "out" when (match (peek p 1).Kind with Ident _ -> true | _ -> false) ->
                 advance p |> ignore
                 let span = currentSpan p
-                let pass =
-                    match currentKind p with
-                    | Colon ->
-                        advance p |> ignore
-                        match currentKind p with
-                        | Ident n -> advance p |> ignore; PassSymbol n
-                        | _ -> PassSymbol "_"
-                    | Ident n -> advance p |> ignore; PassVariable n
-                    | _ -> PassVariable "_"
-                PosArg (BlockPass (pass, span))
-            | Ident lbl when (peek p 1).Kind = Colon ->
+                match currentKind p with
+                | Ident n -> advance p |> ignore; addLocal p n; OutArg (n, span)
+                | _ -> OutArg ("_", span)
+            | Ident "ref" when (match (peek p 1).Kind with Ident _ -> true | _ -> false) ->
+                advance p |> ignore
+                RefArg (parsePostfixExpr p)
+            | Ident lbl when (peek p 1).Kind = Colon && not (lbl.StartsWith("@")) ->
                 // keyword arg: name: value
                 let label = lbl
                 advance p |> ignore; advance p |> ignore
-                KwArg (label, parseExpr p)
+                skipNewlines p
+                KwArg (label, parseTernary p)
             | _ ->
-                PosArg (parseExpr p)
+                PosArg (parseTernary p)
         args <- arg :: args
         // Arguments are comma-separated; anything else (e.g. a postfix `if`) ends the list
         more <- check p Comma
@@ -687,6 +888,21 @@ and private parsePrimary (p: ParserState) : Expr =
     match currentKind p with
     // --- Literals ---
     | IntLit v    -> advance p |> ignore; IntLiteral (v, span)
+    | SuffixedNumLit (v, suf) -> advance p |> ignore; SuffixedLiteral (v, suf, span)
+    | Dot when (match (peek p 1).Kind with Ident _ -> true | _ -> false) ->
+        advance p |> ignore
+        match currentKind p with
+        | Ident n -> advance p |> ignore; MemberShorthand (n, span)
+        | _ -> NilLiteral span
+    | KwYield ->
+        advance p |> ignore
+        let args, block = parseArgsAndBlock p
+        Call (None, "yield", [], args, block, span)
+    | KwAsync when (peek p 1).Kind = Arrow ->
+        advance p |> ignore
+        match parsePrimary p with
+        | Lambda (_, ps, r, b, sp) -> Lambda (true, ps, r, b, sp)
+        | other -> other
     | FloatLit v  -> advance p |> ignore; FloatLiteral (v, span)
     | CharLit c   -> advance p |> ignore; CharLiteral (c, span)
     | TrueLit     -> advance p |> ignore; BoolLiteral (true, span)
@@ -714,7 +930,7 @@ and private parsePrimary (p: ParserState) : Expr =
         // Actually, we need to re-lex the interpolation content.
         // The lexer stored it as Text segments between InterpolationStart/End.
         // Rebuild properly:
-        let astParts = buildStringParts segs
+        let astParts = buildStringParts p segs
         StringLiteral (astParts, span)
 
     | RawStringLit s ->
@@ -731,20 +947,37 @@ and private parsePrimary (p: ParserState) : Expr =
         // Instance variable shorthand: @name was lexed as Ident "@name"
         if name.StartsWith("@") then
             InstanceVar (name, span)
+        elif System.Char.IsUpper name.[0] && (check p ColonColon || (check p LBracket && not (spaceBefore p))) then
+            // Qualified name or generic type used as a value: Math::PI, Stack[String]
+            let mutable path = [name]
+            while check p ColonColon && (match (peek p 1).Kind with Ident _ -> true | _ -> false) do
+                advance p |> ignore
+                match currentKind p with
+                | Ident n -> advance p |> ignore; path <- path @ [n]
+                | _ -> ()
+            let typeArgs = parseTypeArgs p
+            if path.Length = 1 && typeArgs.IsEmpty then
+                LocalRef (name, span)
+            else
+                let last = List.last path
+                // A lowercase final segment is a method call: Mod::helper(args)
+                if System.Char.IsLower last.[0] && (check p LParen && not (spaceBefore p)) then
+                    let args, block = parseArgsAndBlock p
+                    Call (Some (ScopedRef (List.take (path.Length - 1) path, [], span)), last, typeArgs, args, block, span)
+                else
+                    ScopedRef (path, typeArgs, span)
+        elif p.Locals.Contains name && not (check p LParen && not (spaceBefore p)) then
+            LocalRef (name, span)
         else
             // Could be: bare identifier, method call without parens, or method call with parens.
             let typeArgs = parseTypeArgs p
-            if check p LParen then
-                advance p |> ignore
-                let args = parseCallArgs p
-                expect p RParen "')'" |> ignore
-                let block = parseBlock p
+            if check p LParen && not (spaceBefore p) then
+                let args, block = parseArgsAndBlock p
                 Call (None, name, typeArgs, args, block, span)
-            elif canBeCallArg p && List.isEmpty typeArgs then
-                // Method call without parens (only if not an operator context)
+            elif canBeCallArg p then
                 let args = parseCallArgs p
                 let block = parseBlock p
-                if List.isEmpty args && block.IsNone then
+                if List.isEmpty args && block.IsNone && typeArgs.IsEmpty then
                     LocalRef (name, span)
                 else
                     Call (None, name, typeArgs, args, block, span)
@@ -752,6 +985,7 @@ and private parsePrimary (p: ParserState) : Expr =
                 let block = parseBlock p
                 match block with
                 | Some b -> Call (None, name, typeArgs, [], Some b, span)
+                | None when not typeArgs.IsEmpty -> Call (None, name, typeArgs, [], None, span)
                 | None   -> LocalRef (name, span)
 
     // --- Parenthesised expression / tuple ---
@@ -783,11 +1017,16 @@ and private parsePrimary (p: ParserState) : Expr =
             let mutable acc = []
             skipNewlines p
             while not (check p RBracket) && not (check p Eof) do
-                acc <- parseExpr p :: acc
+                acc <- parseTernary p :: acc
+                skipNewlines p
                 if check p Comma then advance p |> ignore; skipNewlines p
             List.rev acc
         expect p RBracket "']'" |> ignore
-        ArrayLiteral (items, span)
+        if check p KwOf then
+            advance p |> ignore
+            ArrayOf (parseTypeRef p, items, span)
+        else
+            ArrayLiteral (items, span)
 
     // --- Hash literal ---
     | LBrace ->
@@ -796,14 +1035,35 @@ and private parsePrimary (p: ParserState) : Expr =
             let mutable acc = []
             skipNewlines p
             while not (check p RBrace) && not (check p Eof) do
-                let key = parseExpr p
-                expect p FatArrow "'=>'" |> ignore
-                let value = parseExpr p
-                acc <- (key, value) :: acc
+                match currentKind p, (peek p 1).Kind with
+                | Ident k, Colon ->
+                    // symbol key: `name: value`, or shorthand `name:` (value is the local)
+                    let kspan = currentSpan p
+                    advance p |> ignore; advance p |> ignore
+                    skipNewlines p
+                    let value =
+                        if check p Comma || check p RBrace then LocalRef (k, kspan)
+                        else parseTernary p
+                    acc <- (SymbolLiteral (k, kspan), value) :: acc
+                | _ ->
+                    let key = parseTernary p
+                    skipNewlines p
+                    expect p FatArrow "'=>'" |> ignore
+                    skipNewlines p
+                    let value = parseTernary p
+                    acc <- (key, value) :: acc
+                skipNewlines p
                 if check p Comma then advance p |> ignore; skipNewlines p
             List.rev acc
         expect p RBrace "'}'" |> ignore
-        HashLiteral (entries, span)
+        if check p KwOf then
+            advance p |> ignore
+            let k = parseTypeRef p
+            expect p FatArrow "'=>'" |> ignore
+            let v = parseTypeRef p
+            HashOf (k, v, entries, span)
+        else
+            HashLiteral (entries, span)
 
     // --- Lambda: ->(x: T) { body } ---
     | Arrow ->
@@ -817,6 +1077,7 @@ and private parsePrimary (p: ParserState) : Expr =
                 expect p RParen "')'" |> ignore
                 ps
             else []
+        for prm in ``params`` do addLocal p prm.Name
         let retType =
             if check p Colon then advance p |> ignore; parseTypeRef p else Inferred
         let body =
@@ -945,6 +1206,18 @@ and private parsePrimary (p: ParserState) : Expr =
         Loop (body, span)
 
     // --- for in ---
+    | KwFor when (match (peek p 1).Kind, (peek p 2).Kind with Ident _, TokenKind.Assign -> true | _ -> false) ->
+        advance p |> ignore
+        let init = parseExpr p
+        expect p Semicolon "';'" |> ignore
+        let cond = parseExpr p
+        expect p Semicolon "';'" |> ignore
+        let step = parseExpr p
+        if check p KwDo then advance p |> ignore
+        skipNewlines p
+        let body = parseBody p [KwEnd]
+        expect p KwEnd "'end'" |> ignore
+        ForC (init, cond, step, body, span)
     | KwFor ->
         advance p |> ignore
         let targets =
@@ -954,6 +1227,7 @@ and private parsePrimary (p: ParserState) : Expr =
                 advance p |> ignore
                 acc <- parseDestructureTarget p :: acc
             List.rev acc
+        for t in targets do for n in bindTargetNames t do addLocal p n
         if check p KwIn then advance p |> ignore
         let iterable = parseExpr p
         if check p KwDo then advance p |> ignore
@@ -980,7 +1254,7 @@ and private parsePrimary (p: ParserState) : Expr =
                     if check p FatArrow then
                         advance p |> ignore
                         match currentKind p with
-                        | Ident n -> advance p |> ignore; Some n
+                        | Ident n -> advance p |> ignore; addLocal p n; Some n
                         | _ -> None
                     else None
                 skipNewlines p
@@ -997,6 +1271,12 @@ and private parsePrimary (p: ParserState) : Expr =
         BeginRescue (body, rescues, elseBranch, ensureBranch, span)
 
     // --- var declaration ---
+    | KwVar when (match (peek p 1).Kind, (peek p 2).Kind with Ident _, Comma -> true | _ -> false) ->
+        advance p |> ignore
+        let targets = parseTargetList p
+        expect p TokenKind.Assign "'='" |> ignore
+        for t in targets do for n in bindTargetNames t do addLocal p n
+        VarMultiAssign (targets, parseRhs p, span)
     | KwVar ->
         advance p |> ignore
         let name =
@@ -1007,6 +1287,7 @@ and private parsePrimary (p: ParserState) : Expr =
             if check p Colon then advance p |> ignore; parseTypeRef p else Inferred
         expect p TokenKind.Assign "'='" |> ignore
         let value = parseExpr p
+        addLocal p name
         VarDecl (name, typeAnnot, value, span)
 
     | _ ->
@@ -1018,7 +1299,7 @@ and private parsePrimary (p: ParserState) : Expr =
 // String interpolation rebuilding
 // ---------------------------------------------------------------------------
 
-and private buildStringParts (segs: StringSegment list) : StringPart list =
+and private buildStringParts (outer: ParserState) (segs: StringSegment list) : StringPart list =
     // Segs come as: [Text "hello ", InterpolationStart, Text "name", InterpolationEnd, Text "!"]
     // We re-lex the inner text expressions.
     let mutable parts : StringPart list = []
@@ -1043,6 +1324,7 @@ and private buildStringParts (segs: StringSegment list) : StringPart list =
             let innerSrc = exprSource.ToString()
             let (innerTokens, _) = Amethyst.Compiler.Lexer.Lexer.tokenise innerSrc "<interpolation>"
             let innerP = create (Array.ofList innerTokens)
+            innerP.Locals <- outer.Locals
             let expr = parseExpr innerP
             parts <- InterpPart [expr] :: parts
         | StringSegment.InterpolationEnd ->
@@ -1067,19 +1349,13 @@ and private parseDecl (p: ParserState) (visibility: Visibility) (attributes: Att
         let parent =
             if check p Lt then advance p |> ignore; Some (parseTypeRef p)
             else None
-        let implements =
-            let mutable acc = []
-            skipNewlines p
-            while check p KwImplements do
-                advance p |> ignore
-                acc <- parseTypeRef p :: acc
-                if check p Comma then advance p |> ignore
-                skipNewlines p
-            List.rev acc
+        let constraints = parseWhere p
         skipNewlines p
         let members = parseMemberBody p
         expect p KwEnd "'end'" |> ignore
+        let implements = members |> List.collect (function ImplementsDecl (ts, _) -> ts | _ -> [])
         ClassDecl {| Name = name; TypeParams = typeParams; Parent = parent; Implements = implements
+                     Constraints = constraints
                      Members = members; IsAbstract = false; Visibility = visibility
                      Attributes = attributes; Span = span |}
 
@@ -1093,14 +1369,13 @@ and private parseDecl (p: ParserState) (visibility: Visibility) (attributes: Att
         let typeParams = parseTypeParams p
         let parent =
             if check p Lt then advance p |> ignore; Some (parseTypeRef p) else None
-        let implements =
-            let mutable acc = []
-            while check p KwImplements do advance p |> ignore; acc <- parseTypeRef p :: acc
-            List.rev acc
+        let constraints = parseWhere p
         skipNewlines p
         let members = parseMemberBody p
         expect p KwEnd "'end'" |> ignore
+        let implements = members |> List.collect (function ImplementsDecl (ts, _) -> ts | _ -> [])
         ClassDecl {| Name = name; TypeParams = typeParams; Parent = parent; Implements = implements
+                     Constraints = constraints
                      Members = members; IsAbstract = true; Visibility = visibility
                      Attributes = attributes; Span = span |}
 
@@ -1110,14 +1385,19 @@ and private parseDecl (p: ParserState) (visibility: Visibility) (attributes: Att
         let name =
             match currentKind p with Ident n -> advance p |> ignore; n | _ -> "?"
         let typeParams = parseTypeParams p
-        let implements =
-            let mutable acc = []
-            while check p KwImplements do advance p |> ignore; acc <- parseTypeRef p :: acc
-            List.rev acc
         skipNewlines p
         let members = parseMemberBody p
-        let fields, rest = members |> List.partition (function PropertyDecl _ -> true | _ -> false)
-        let fieldDefs = fields |> List.choose (function PropertyDecl d -> Some d | _ -> None)
+        let implements = members |> List.collect (function ImplementsDecl (ts, _) -> ts | _ -> [])
+        let isField = function
+            | ExprStatement (TypedLocal _) -> true
+            | _ -> false
+        let fields, rest = members |> List.partition isField
+        let fieldDefs =
+            fields |> List.choose (function
+                | ExprStatement (TypedLocal (n, t, d, sp)) ->
+                    Some { Kind = PropertyRW; Name = n; TypeAnnot = t; Default = d
+                           ReadVis = Public; WriteVis = Public; Attributes = []; Span = sp }
+                | _ -> None)
         expect p KwEnd "'end'" |> ignore
         StructDecl {| Name = name; TypeParams = typeParams; Implements = implements
                       Fields = fieldDefs; Members = rest; Visibility = visibility
@@ -1149,7 +1429,11 @@ and private parseDecl (p: ParserState) (visibility: Visibility) (attributes: Att
             while check p Lt do advance p |> ignore; acc <- parseTypeRef p :: acc
             List.rev acc
         skipNewlines p
+        let saved = p.InProtocol
+        p.InProtocol <- true
         let members = parseMemberBody p
+        p.InProtocol <- saved
+        let parents = parents @ (members |> List.collect (function ImplementsDecl (ts, _) -> ts | _ -> []))
         expect p KwEnd "'end'" |> ignore
         ProtocolDecl {| Name = name; TypeParams = typeParams; Parents = parents
                         Members = members; Visibility = visibility
@@ -1237,7 +1521,7 @@ and private parseDecl (p: ParserState) (visibility: Visibility) (attributes: Att
     // --- Abstract method requirement ---
     | KwAbstract | KwRequires when (peek p 1).Kind = KwDef ->
         advance p |> ignore
-        let m = parseMethodDef p visibility attributes
+        let m = parseMethodSignature p visibility attributes
         MethodDecl { m with IsAbstract = true; Body = None }
 
     // --- Property / getter / setter ---
@@ -1259,9 +1543,24 @@ and private parseDecl (p: ParserState) (visibility: Visibility) (attributes: Att
     // --- Alias ---
     | KwAlias ->
         advance p |> ignore
-        let newName  = match currentKind p with Ident n -> advance p |> ignore; n | _ -> "?"
-        let origName = match currentKind p with Ident n -> advance p |> ignore; n | _ -> "?"
+        let newName  = match parseMemberName p with Some n -> n | None -> "?"
+        if check p Comma then advance p |> ignore
+        let origName = match parseMemberName p with Some n -> n | None -> "?"
         AliasDecl (newName, origName, span)
+
+    | KwInclude | KwExtend | KwImplements ->
+        let kw = currentKind p
+        advance p |> ignore
+        let types =
+            let mutable acc = [parseTypeRef p]
+            while check p Comma do
+                advance p |> ignore
+                acc <- parseTypeRef p :: acc
+            List.rev acc
+        match kw with
+        | KwInclude -> IncludeDecl (types, span)
+        | KwExtend -> ExtendDecl (types, span)
+        | _ -> ImplementsDecl (types, span)
 
     // --- Visibility blocks ---
     | KwPublic | KwPrivate | KwProtected | KwInternal ->
@@ -1283,7 +1582,8 @@ and private parseDecl (p: ParserState) (visibility: Visibility) (attributes: Att
         // Default: expression statement
         ExprStatement (parseStatement p)
 
-and private parseMethodDef (p: ParserState) (visibility: Visibility) (attributes: Attribute list) : MethodDef =
+/// Parses `def [self.]name[TypeParams](params): Ret` without a body.
+and private parseMethodSignature (p: ParserState) (visibility: Visibility) (attributes: Attribute list) : MethodDef =
     let span = currentSpan p
     expect p KwDef "'def'" |> ignore
     // Is it a class method? `def self.name`
@@ -1297,23 +1597,49 @@ and private parseMethodDef (p: ParserState) (visibility: Visibility) (attributes
     if isAsync then advance p |> ignore
     let name =
         match currentKind p with
-        | Ident n -> advance p |> ignore; n
-        | KwNew   -> advance p |> ignore; "new"
-        | _       ->
-            addError p (InvalidSyntax ("Expected method name", currentSpan p))
-            "?"
+        | Ident n ->
+            advance p |> ignore
+            // setter method: `def full_name=(value)`
+            if check p TokenKind.Assign && not (spaceBefore p) && (peek p 1).Kind = LParen then
+                advance p |> ignore; n + "="
+            else n
+        | _ ->
+            match parseMemberName p with
+            | Some n -> n
+            | None ->
+                addError p (InvalidSyntax ("Expected method name", currentSpan p))
+                "?"
+    let typeParams = if check p LBracket && not (spaceBefore p) then parseTypeParams p else []
     let ``params`` =
         if check p LParen then
             advance p |> ignore
+            skipNewlines p
             let ps = parseParamList p
+            skipNewlines p
             expect p RParen "')'" |> ignore
             ps
         else []
     let retType =
         if check p Colon then advance p |> ignore; parseTypeRef p else Inferred
+    { Name = name; TypeParams = typeParams; Params = ``params``; ReturnType = retType; Body = None
+      IsStatic = isStatic; IsAsync = isAsync; IsAbstract = false; Visibility = visibility
+      Attributes = attributes; Span = span }
+
+and private parseMethodDef (p: ParserState) (visibility: Visibility) (attributes: Attribute list) : MethodDef =
+    let span = currentSpan p
+    let savedLocals = p.Locals
+    let sig_ = parseMethodSignature p visibility attributes
+    p.Locals <- sig_.Params |> List.map (fun prm -> prm.Name) |> Set.ofList
     skipNewlines p
-    let isAbstract = check p KwEnd && (peek p 0).Span.Line = span.Line  // `abstract def` parsed earlier; here handle empty def
+    // In a protocol, a `def` with no body is a requirement
+    let noBody =
+        p.InProtocol &&
+        (match currentKind p with
+         | KwDef | KwEnd | At | KwAsync | KwAbstract | KwRequires | KwProperty | KwGetter | KwSetter -> true
+         | _ -> false)
     let body =
+        if noBody then None
+        else
         match currentKind p with
         | KwEnd -> advance p |> ignore; Some []
         | _ ->
@@ -1330,7 +1656,7 @@ and private parseMethodDef (p: ParserState) (visibility: Visibility) (attributes
                                 match currentKind p with Ident _ -> Some (parseTypeRef p) | _ -> None
                             let binding =
                                 if check p FatArrow then advance p |> ignore
-                                                         match currentKind p with Ident n -> advance p |> ignore; Some n | _ -> None
+                                                         match currentKind p with Ident n -> advance p |> ignore; addLocal p n; Some n | _ -> None
                                 else None
                             skipNewlines p
                             let rbody = parseBody p [KwRescue; KwEnsure; KwEnd]
@@ -1345,9 +1671,38 @@ and private parseMethodDef (p: ParserState) (visibility: Visibility) (attributes
                 else b
             expect p KwEnd "'end'" |> ignore
             Some b2
-    { Name = name; Params = ``params``; ReturnType = retType; Body = body
-      IsStatic = isStatic; IsAsync = isAsync; IsAbstract = false; Visibility = visibility
-      Attributes = attributes; Span = span }
+    p.Locals <- savedLocals
+    { sig_ with Body = body; IsAbstract = noBody }
+
+and private parseWhere (p: ParserState) : TypeConstraint list =
+    match currentKind p with
+    | Ident "where" ->
+        advance p |> ignore
+        let mutable acc = []
+        let mutable more = true
+        while more do
+            let name = match currentKind p with Ident n -> advance p |> ignore; n | _ -> "?"
+            if check p Lt then
+                advance p |> ignore
+                let mutable bounds = [parseTypeRef p]
+                while check p Amp do
+                    advance p |> ignore
+                    bounds <- parseTypeRef p :: bounds
+                acc <- { Param = name; Bounds = List.rev bounds; Kinds = [] } :: acc
+            elif check p Colon then
+                advance p |> ignore
+                let kind =
+                    match currentKind p with
+                    | Ident k -> advance p |> ignore; k
+                    | KwClass -> advance p |> ignore; "class"
+                    | KwStruct -> advance p |> ignore; "struct"
+                    | KwNew -> advance p |> ignore; "new"
+                    | _ -> advance p |> ignore; "?"
+                acc <- { Param = name; Bounds = []; Kinds = [kind] } :: acc
+            more <- check p Comma
+            if more then advance p |> ignore
+        List.rev acc
+    | _ -> []
 
 and private parseTypeParams (p: ParserState) : (string * TypeRef option) list =
     if check p LBracket then
@@ -1358,6 +1713,7 @@ and private parseTypeParams (p: ParserState) : (string * TypeRef option) list =
             let bound =
                 if check p Lt then advance p |> ignore; Some (parseTypeRef p)
                 else None
+            while check p Amp do advance p |> ignore; parseTypeRef p |> ignore
             acc <- (name, bound) :: acc
             if check p Comma then advance p |> ignore
         expect p RBracket "']'" |> ignore
@@ -1377,16 +1733,25 @@ and private parseEnumBody (p: ParserState) : EnumCase list * Decl list =
         | Ident name when System.Char.IsUpper name.[0] ->
             // Enum case (PascalCase)
             advance p |> ignore
-            let args =
+            let args, argExprs =
                 if check p LParen then
                     advance p |> ignore
-                    let ts = parseTypeList p
-                    expect p RParen "')'" |> ignore
-                    ts
-                else []
+                    let isTypes =
+                        match currentKind p with
+                        | Ident n -> System.Char.IsUpper n.[0] && (match (peek p 1).Kind with Comma | RParen | LBracket -> true | _ -> false)
+                        | _ -> false
+                    if isTypes then
+                        let ts = parseTypeList p
+                        expect p RParen "')'" |> ignore
+                        ts, []
+                    else
+                        let a = parseCallArgs p |> List.choose (function PosArg e -> Some e | _ -> None)
+                        expect p RParen "')'" |> ignore
+                        [], a
+                else [], []
             let value =
                 if check p TokenKind.Assign then advance p |> ignore; Some (parseExpr p) else None
-            cases <- { Name = name; Value = value; Args = args; Span = span } :: cases
+            cases <- { Name = name; Value = value; Args = args; ArgExprs = argExprs; Span = span } :: cases
         | Newline | Semicolon -> advance p |> ignore
         | _ ->
             // Method or other declaration

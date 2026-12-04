@@ -16,6 +16,9 @@ type TokenKind =
     // --- Literals ---
     | IntLit    of value: int64
     | FloatLit  of value: float
+    /// A numeric literal with a type suffix (`42u`, `1_000L`, `2.5f`, `19.99m`).
+    /// The value is normalised to decimal digits (and a '.' for fractional literals).
+    | SuffixedNumLit of value: string * suffix: string
     /// A sequence of text and interpolation markers for a double-quoted string.
     | StringLit of segments: StringSegment list
     /// A plain (non-interpolated) string: 'abc' with 2+ chars, or triple-quoted, or heredoc.

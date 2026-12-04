@@ -12,6 +12,8 @@ switch (cmd)
         return RunBuild(args[1..]);
     case "run":
         return RunRun(args[1..]);
+    case "parse":
+        return RunParse(args[1..]);
     case "--help":
     case "-h":
     default:
@@ -195,6 +197,24 @@ static int RunRun(string[] args)
     {
         try { Directory.Delete(tempDir, recursive: true); } catch { }
     }
+}
+
+static int RunParse(string[] args)
+{
+    // Developer aid: prints lexer/parser diagnostics, and the AST with --ast.
+    var showAst = args.Contains("--ast");
+    var anyErrors = false;
+    foreach (var path in args.Where(a => a != "--ast"))
+    {
+        var (program, diags) = Amethyst.Compiler.Pipeline.parse(File.ReadAllText(path), path).ToValueTuple();
+        foreach (var d in diags)
+        {
+            Console.WriteLine($"{d.Span.File}:{d.Span.Line}:{d.Span.Column}: error [{d.Code}] {d.Message}");
+            anyErrors = true;
+        }
+        if (showAst) Console.WriteLine(program);
+    }
+    return anyErrors ? 1 : 0;
 }
 
 static void PrintUsage()
