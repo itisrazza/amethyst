@@ -30,6 +30,11 @@ Someone familiar with Ruby should be able to pick it up with minimal friction.
 Ruby is right there, and it's lovely. Say hi from us.
 :::
 
+:::tip[If you like this]
+You should really use [Crystal](https://crystal-lang.org/) instead (if you don't want
+.NET).
+:::
+
 ## Language Ethos
 
 Amethyst borrows Ruby's commitment to developer happiness. Code should read naturally

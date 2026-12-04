@@ -1,0 +1,210 @@
+---
+title: Amethyst for Crystal developers
+description: The family resemblance, the differences, and an honest recommendation.
+---
+
+:::note[An honest recommendation]
+If you like this, you should really use [Crystal](https://crystal-lang.org/) instead
+(if you don't want .NET).
+:::
+
+Still here? Then you want .NET, and that's the whole difference. Crystal and Amethyst
+started from the same idea: Ruby's syntax, with a compiler that knows the type of
+everything. Crystal compiles to native code through LLVM. Amethyst compiles to .NET IL,
+so it runs wherever .NET does and can use any NuGet package.
+
+A lot of this will look familiar, because we borrowed it: `property`, `getter` and
+`setter`; `[] of String`; `@name` parameters in `initialize`; `T?`; `responds_to?`; and
+blocks with a receiver. Imitation is the sincerest form of flattery, and this page is
+where we own up to it.
+
+## Hello, world
+
+Crystal runs top-level code. For now, Amethyst programs start at a `main` method.
+
+<div class="compare">
+
+```crystal title="Crystal"
+puts "Hello, world!"
+```
+
+```amethyst title="Amethyst"
+def main: Void
+  puts "Hello, world!"
+end
+```
+
+</div>
+
+## Type annotations
+
+The colon loses its leading space, and the built-in types take their .NET names.
+
+<div class="compare">
+
+```crystal title="Crystal"
+def greet(name : String, greeting : String) : String
+  "#{greeting}, #{name}!"
+end
+```
+
+```amethyst title="Amethyst"
+def greet(name: String, greeting: String): String
+  "#{greeting}, #{name}!"
+end
+```
+
+</div>
+
+Like Crystal, Amethyst lets you leave a parameter's type out. The compiler works out
+what the argument must provide from how the method uses it, and checks each call site
+against that. See [Structural Typing](reference/types.md#structural-typing).
+
+Public methods are different: leave out the return type and the method returns `Void`.
+Crystal infers it.
+
+| Crystal | Amethyst |
+|---|---|
+| `Int32` | `Int` |
+| `Int64` | `Long` |
+| `Float64` | `Float` |
+| `Array(Int32)` | `Array[Int]` |
+| `Hash(String, Int32)` | `Hash[String, Int]` |
+| `[] of Int32` | `[] of Int` |
+| `{} of String => Int32` | `{} of String => Int` |
+
+Generics use square brackets. Parentheses were taken.
+
+## Named arguments
+
+In Crystal, parameters after a bare `*` must be passed by name. Amethyst marks each
+keyword parameter with a double colon instead.
+
+<div class="compare">
+
+```crystal title="Crystal"
+def create(*, name : String, role : String = "user")
+end
+
+create(name: "Ada", role: "admin")
+```
+
+```amethyst title="Amethyst"
+def create(name:: String, role:: String = "user"): User
+end
+
+create(name: "Ada", role: "admin")
+```
+
+</div>
+
+## Nil, and only nil
+
+`T?` means "a `T` or `nil`" in both languages, and checking for `nil` narrows the type in
+both. Crystal goes further, with unions of any types, such as `Int32 | String`. Amethyst
+only has the nilable case. For "one of several types", use a
+[protocol](reference/modules.md#protocols), a common base class or a
+[complex enum](reference/enums.md).
+
+:::danger[`&.` means something else]
+In Crystal, `&.name` is short block syntax. In Amethyst, `&.` is safe navigation, as in
+Ruby, and short block syntax is `&:name`. Your fingers will get this wrong for a week.
+:::
+
+<div class="compare">
+
+```crystal title="Crystal"
+names = users.map &.name
+city = user.try &.address.try &.city
+```
+
+```amethyst title="Amethyst"
+names = users.map(&:name)
+city = user&.address&.city
+```
+
+</div>
+
+There's no `not_nil!`. Check for `nil` and let the compiler narrow the type.
+
+## Truthiness
+
+Crystal treats everything except `nil`, `false` and null pointers as truthy. Amethyst
+agrees on what's falsy, but `if` only accepts a `Bool` or a nullable value, so a
+condition that can never be false doesn't compile.
+
+<div class="compare">
+
+```crystal title="Crystal"
+puts "has items" if items.size    # always true, even for 0
+```
+
+```amethyst title="Amethyst"
+puts "has items" if items.size > 0
+```
+
+</div>
+
+## Blocks and DSLs
+
+Blocks behave the way you're used to: `return` leaves the enclosing method, `next`
+leaves the block, and `break` leaves the method that yielded.
+
+Crystal changes a block's receiver with `with … yield`. Amethyst puts the receiver in
+the block's type instead, so callers can see what `self` will be without reading the
+method body.
+
+<div class="compare">
+
+```crystal title="Crystal"
+def html(&)
+  builder = HtmlBuilder.new
+  with builder yield
+  builder.to_s
+end
+```
+
+```amethyst title="Amethyst"
+def html(&block: () -> Void with HtmlBuilder): String
+  builder = HtmlBuilder.new
+  yield builder
+  builder.to_s
+end
+```
+
+</div>
+
+Callers write the same DSL in both languages. See
+[Type-safe builders](guides/type-safe-builders.md).
+
+## Modules, split three ways
+
+Crystal's `module` is both a namespace and a mixin, and any class can be reopened.
+Amethyst gives each job its own keyword.
+
+| Crystal | Amethyst |
+|---|---|
+| `module Billing` as a namespace | [`namespace Billing`](reference/modules.md#namespaces) |
+| `module Greetable` with methods, then `include` | [`mixin Greetable`](reference/modules.md#mixins), then `include` |
+| A module of `abstract def`s | [`protocol`](reference/modules.md#protocols) with `implements` |
+| Reopening `class String` | [`extension class String`](reference/modules.md#extensions), visible only where it's imported |
+
+## Macros
+
+Crystal's macros run at compile time with access to the program's syntax tree. Amethyst's
+equivalent, [attribute macros](reference/attribute-macros.md), hasn't been designed yet.
+Until it is, Crystal wins this one outright.
+
+## Everything else
+
+| Crystal | Amethyst |
+|---|---|
+| Native binaries through LLVM | .NET assemblies, run by the .NET runtime |
+| `shard.yml` and shards | [`project.am`](reference/project-system.md) and NuGet packages |
+| `require "json"` | `use System::Text::Json` |
+| `lib` bindings to C libraries | [.NET interop](reference/interop.md) with any .NET assembly |
+| `case … in`, checked for exhaustiveness | [`case`/`when`](reference/control-flow.md#case--when), which matches values, types and ranges and isn't checked for exhaustiveness |
+| `struct`, which can inherit from an abstract struct | [`struct`](reference/structs.md), which can't inherit at all |
+| Fibers, `spawn` and `Channel` | [`async`/`await`](reference/interop.md#async--await) on .NET tasks |
+| `crystal spec` | [`Amethyst.Test`](api/test/overview.md) (proposed) |
+| `crystal tool format` | `am fmt` (deferred) |
