@@ -170,7 +170,7 @@ Do not re-open these without explicit user direction.
 - `struct` → value type, no inheritance, maps to .NET struct
 
 **Modules**
-- `protocol` / `implements` for interfaces; protocol `Shape` compiles to interface `IShape`, and .NET interfaces drop the `I` in Amethyst (`IDisposable` → `Disposable`)
+- `protocol` / `implements` for interfaces; protocol `Shape` compiles to interface `IShape`, and .NET interfaces drop the `I` in Amethyst (`IDisposable` → `Disposable`); the `I` name also works, the exact name wins on collision, and `implements Shape` resolves to `IShape`
 - `mixin` / `include` for instance-level; `extend` for class-level
 - `extension class Foo` for adding methods to existing types
 

@@ -107,14 +107,22 @@ A [protocol](modules.md#protocols) compiles to a .NET interface, and its name ga
 | `protocol Drawable[T]` | `interface IDrawable<T>` |
 
 Going the other way, a .NET interface's name loses its `I` in Amethyst, so
-`System.IDisposable` is [`Disposable`](standard-library.md#disposable).
+`System.IDisposable` is [`Disposable`](standard-library.md#disposable). The original
+name works too: `IDisposable` and `Disposable` are the same type.
+
+When both names exist, such as in a .NET namespace with a `Shape` class and an `IShape`
+interface, the exact name wins: `Shape` is the class and `IShape` is the interface.
+After `implements`, which only accepts protocols, `Shape` still means `IShape`:
+
+```amethyst
+class Square
+  implements Shape    # IShape, since the Shape class can't be implemented
+end
+```
 
 #### Open Questions [TBD]
 
-- Whether the original `I` name is also accepted in Amethyst
 - How interfaces whose names don't start with `I` and a capital letter are named
-- Name clashes, such as a .NET namespace that has both a `Shape` class and an `IShape`
-  interface
 
 `@[Alias("...")]` overrides any generated name.
 
