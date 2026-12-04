@@ -359,7 +359,7 @@ and private parseStatement (p: ParserState) : Expr =
         let exn = parseExpr p
         parsePostfix p (Raise (exn, span))
     | KwRetry -> advance p |> ignore; Retry span
-    | _ -> parseExpr p
+    | _ -> parsePostfix p (parseExpr p)
 
 // ---------------------------------------------------------------------------
 // Expression hierarchy (precedence climbing)
@@ -639,7 +639,8 @@ and private parseCallArgs (p: ParserState) : CallArg list =
         match currentKind p with
         | RParen | RBracket | Newline | Semicolon | Eof | KwDo | LBrace -> true
         | _ -> false
-    while not (isEnd ()) do
+    let mutable more = not (isEnd ())
+    while more do
         let arg =
             match currentKind p with
             | StarStar ->
@@ -669,7 +670,12 @@ and private parseCallArgs (p: ParserState) : CallArg list =
             | _ ->
                 PosArg (parseExpr p)
         args <- arg :: args
-        if check p Comma then advance p |> ignore; skipNewlines p
+        // Arguments are comma-separated; anything else (e.g. a postfix `if`) ends the list
+        more <- check p Comma
+        if more then
+            advance p |> ignore
+            skipNewlines p
+            more <- not (isEnd ())
     List.rev args
 
 // ---------------------------------------------------------------------------
@@ -680,23 +686,23 @@ and private parsePrimary (p: ParserState) : Expr =
     let span = currentSpan p
     match currentKind p with
     // --- Literals ---
-    | IntLit v    -> advance p |> ignore; parsePostfix p (IntLiteral (v, span))
-    | FloatLit v  -> advance p |> ignore; parsePostfix p (FloatLiteral (v, span))
-    | CharLit c   -> advance p |> ignore; parsePostfix p (CharLiteral (c, span))
-    | TrueLit     -> advance p |> ignore; parsePostfix p (BoolLiteral (true, span))
-    | FalseLit    -> advance p |> ignore; parsePostfix p (BoolLiteral (false, span))
-    | NilLit      -> advance p |> ignore; parsePostfix p (NilLiteral span)
-    | KwNil       -> advance p |> ignore; parsePostfix p (NilLiteral span)
-    | KwTrue      -> advance p |> ignore; parsePostfix p (BoolLiteral (true, span))
-    | KwFalse     -> advance p |> ignore; parsePostfix p (BoolLiteral (false, span))
+    | IntLit v    -> advance p |> ignore; IntLiteral (v, span)
+    | FloatLit v  -> advance p |> ignore; FloatLiteral (v, span)
+    | CharLit c   -> advance p |> ignore; CharLiteral (c, span)
+    | TrueLit     -> advance p |> ignore; BoolLiteral (true, span)
+    | FalseLit    -> advance p |> ignore; BoolLiteral (false, span)
+    | NilLit      -> advance p |> ignore; NilLiteral span
+    | KwNil       -> advance p |> ignore; NilLiteral span
+    | KwTrue      -> advance p |> ignore; BoolLiteral (true, span)
+    | KwFalse     -> advance p |> ignore; BoolLiteral (false, span)
 
     | SymbolLit name ->
         advance p |> ignore
-        parsePostfix p (SymbolLiteral (name, span))
+        SymbolLiteral (name, span)
 
     | RegexLit (pat, flags) ->
         advance p |> ignore
-        parsePostfix p (RegexLiteral (pat, flags, span))
+        RegexLiteral (pat, flags, span)
 
     | StringLit segs ->
         advance p |> ignore
@@ -709,22 +715,22 @@ and private parsePrimary (p: ParserState) : Expr =
         // The lexer stored it as Text segments between InterpolationStart/End.
         // Rebuild properly:
         let astParts = buildStringParts segs
-        parsePostfix p (StringLiteral (astParts, span))
+        StringLiteral (astParts, span)
 
     | RawStringLit s ->
         advance p |> ignore
-        parsePostfix p (StringLiteral ([TextPart s], span))
+        StringLiteral ([TextPart s], span)
 
     // --- Self / Super ---
-    | KwSelf  -> advance p |> ignore; parsePostfix p (SelfRef span)
-    | KwSuper -> advance p |> ignore; parsePostfix p (SuperRef span)
+    | KwSelf  -> advance p |> ignore; SelfRef span
+    | KwSuper -> advance p |> ignore; SuperRef span
 
     // --- Variables / method calls ---
     | Ident name ->
         advance p |> ignore
         // Instance variable shorthand: @name was lexed as Ident "@name"
         if name.StartsWith("@") then
-            parsePostfix p (InstanceVar (name, span))
+            InstanceVar (name, span)
         else
             // Could be: bare identifier, method call without parens, or method call with parens.
             let typeArgs = parseTypeArgs p
@@ -733,20 +739,20 @@ and private parsePrimary (p: ParserState) : Expr =
                 let args = parseCallArgs p
                 expect p RParen "')'" |> ignore
                 let block = parseBlock p
-                parsePostfix p (Call (None, name, typeArgs, args, block, span))
+                Call (None, name, typeArgs, args, block, span)
             elif canBeCallArg p && List.isEmpty typeArgs then
                 // Method call without parens (only if not an operator context)
                 let args = parseCallArgs p
                 let block = parseBlock p
                 if List.isEmpty args && block.IsNone then
-                    parsePostfix p (LocalRef (name, span))
+                    LocalRef (name, span)
                 else
-                    parsePostfix p (Call (None, name, typeArgs, args, block, span))
+                    Call (None, name, typeArgs, args, block, span)
             else
                 let block = parseBlock p
                 match block with
-                | Some b -> parsePostfix p (Call (None, name, typeArgs, [], Some b, span))
-                | None   -> parsePostfix p (LocalRef (name, span))
+                | Some b -> Call (None, name, typeArgs, [], Some b, span)
+                | None   -> LocalRef (name, span)
 
     // --- Parenthesised expression / tuple ---
     | LParen ->
@@ -781,7 +787,7 @@ and private parsePrimary (p: ParserState) : Expr =
                 if check p Comma then advance p |> ignore; skipNewlines p
             List.rev acc
         expect p RBracket "']'" |> ignore
-        parsePostfix p (ArrayLiteral (items, span))
+        ArrayLiteral (items, span)
 
     // --- Hash literal ---
     | LBrace ->
@@ -797,7 +803,7 @@ and private parsePrimary (p: ParserState) : Expr =
                 if check p Comma then advance p |> ignore; skipNewlines p
             List.rev acc
         expect p RBrace "'}'" |> ignore
-        parsePostfix p (HashLiteral (entries, span))
+        HashLiteral (entries, span)
 
     // --- Lambda: ->(x: T) { body } ---
     | Arrow ->
@@ -860,7 +866,7 @@ and private parsePrimary (p: ParserState) : Expr =
                 Some (parseBody p [KwEnd])
             else None
         expect p KwEnd "'end'" |> ignore
-        parsePostfix p (If (cond, thenBranch, elsifBranches, elseBranch, span))
+        If (cond, thenBranch, elsifBranches, elseBranch, span)
 
     // --- unless ---
     | KwUnless ->
@@ -874,7 +880,7 @@ and private parsePrimary (p: ParserState) : Expr =
             if check p KwElse then advance p |> ignore; skipNewlines p; Some (parseBody p [KwEnd])
             else None
         expect p KwEnd "'end'" |> ignore
-        parsePostfix p (Unless (cond, body, elseBranch, span))
+        Unless (cond, body, elseBranch, span)
 
     // --- case/when ---
     | KwCase ->

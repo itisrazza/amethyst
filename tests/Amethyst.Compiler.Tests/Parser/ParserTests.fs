@@ -234,6 +234,18 @@ let ``postfix if`` () =
     | other -> Assert.Fail $"Got {other}"
 
 [<Fact>]
+let ``postfix unless applies to a paren-less command call`` () =
+    match parseExprStmt "puts \"shown\" unless hidden" with
+    | PostfixUnless (Call (None, "puts", [], [PosArg (StringLiteral _)], None, _), LocalRef ("hidden", _), _) -> ()
+    | other -> Assert.Fail $"Got {other}"
+
+[<Fact>]
+let ``paren-less call arguments must be comma-separated`` () =
+    match parseDecls "puts \"a\" \"b\"" with
+    | ExprStatement (Call (None, "puts", [], [PosArg _], None, _)) :: _ -> ()
+    | other -> Assert.Fail $"Got {other}"
+
+[<Fact>]
 let ``case when`` () =
     let src = "case x\nwhen :active then \"active\"\nelse \"other\"\nend"
     match parseExprStmt src with
