@@ -56,6 +56,10 @@ end
 `initialize` is `private` by default and cannot be called directly on an instance.
 Call `.new` on the class to construct objects.
 
+:::tip[One birthday each]
+`initialize` is private, so an object can only be born once. Everyone deserves exactly one birthday.
+:::
+
 ## Constructor and Field Inference
 
 Fields are inferred from `def initialize`. Prefixing a parameter with `@` automatically
@@ -196,6 +200,10 @@ end
 
 This compiles to a .NET property with `public get` and `private set`, sharing a
 single `@name` backing field.
+
+:::tip[A diplomatic incident]
+`protected` follows C#, not Ruby. Ruby developers: we're sorry. C# developers: you're welcome.
+:::
 
 ## Class Methods
 

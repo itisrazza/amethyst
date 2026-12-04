@@ -87,6 +87,10 @@ rand(n)              # random number 0...n
 sleep(seconds)       # pause execution
 ```
 
+:::tip[Batteries not included]
+`rand(n)` returns a number from `0` up to, but not including, `n`. Off-by-one errors sold separately.
+:::
+
 ### Extending the Kernel
 
 `Amethyst::Kernel` can be extended to add globally available methods:

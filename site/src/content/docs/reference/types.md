@@ -69,6 +69,10 @@ return type. If the method already returns `T?`, the result is still `T?` — no
 user&.nickname        # String? — whether nickname returns String or String?
 ```
 
+:::tip[Why non-nullable?]
+Tony Hoare called the null reference his billion-dollar mistake. We'd rather not keep paying the interest.
+:::
+
 ## Generics
 
 Generic types use bracket syntax:
@@ -258,6 +262,10 @@ end
 ```
 
 In .NET IL, `Never`-returning methods are marked with `[DoesNotReturn]`.
+
+:::tip[Never say never]
+`Never` is the return type of things that never come back: `raise`, infinite loops, and that one book you lent a friend.
+:::
 
 ---
 

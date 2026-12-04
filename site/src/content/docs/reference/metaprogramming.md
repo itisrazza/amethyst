@@ -101,6 +101,10 @@ When calling an unknown method on a `DynamicMessages` type:
 When calling an unknown method on a non-`DynamicMessages` type:
 - Compile error
 
+:::tip[Free will]
+`method_missing` is opt-in. Free will, but with paperwork.
+:::
+
 ---
 
 ## Operator Overloading

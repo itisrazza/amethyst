@@ -15,6 +15,10 @@ Attributes annotate methods, classes, fields, and properties. They map directly 
 @[AttributeName(named_arg: value)]
 ```
 
+:::tip[Fashion note]
+`@[…]` is an at sign wearing C#'s square brackets as a hat. It suits it.
+:::
+
 ## Usage
 
 ### On methods

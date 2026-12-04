@@ -100,3 +100,7 @@ a literal. Otherwise it becomes a `static readonly` field:
 MAX_SIZE = 100          # const int MAX_SIZE = 100
 PREFIX   = compute()    # static readonly string PREFIX = compute()
 ```
+
+:::tip[Inside voice, please]
+Constants are written in `ALL_CAPS` so they can shout about how constant they are.
+:::

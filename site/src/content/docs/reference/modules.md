@@ -224,6 +224,10 @@ end
 | Requirements | Implicit (no body) | `requires def` |
 | Can have state | No | Yes |
 
+:::tip[Retirement]
+Ruby's `module` used to do three jobs. Amethyst gave each job its own keyword, and `module` retired somewhere warm.
+:::
+
 ---
 
 ## Extensions

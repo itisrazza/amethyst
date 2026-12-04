@@ -72,6 +72,10 @@ private def helper(x: Int): Int
 end
 ```
 
+:::tip[Saying goodbye]
+`return` is still available for those who like to say goodbye explicitly.
+:::
+
 ## Parameter Kinds
 
 Parameters must appear in this order:
@@ -121,6 +125,10 @@ def log(**kwargs): Void
 ```amethyst
 def foo(x: Int, name:: String, dob:: Date = Date.now, *args: String, **kwargs): String
 ```
+
+:::tip[Count your colons]
+One colon for positional, two for keyword. Count carefully; the compiler will.
+:::
 
 ## Call Site
 

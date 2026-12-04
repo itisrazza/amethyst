@@ -31,6 +31,10 @@ project :my_app do
 end
 ```
 
+:::tip[Progress]
+Configuration written in Amethyst means your build file can have type errors too. Progress!
+:::
+
 ## MSBuild Stub (`.amethystproj`)
 
 The `.amethystproj` file is a minimal XML stub that registers the Amethyst MSBuild

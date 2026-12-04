@@ -22,6 +22,10 @@ first, *rest        = [1, 2, 3, 4]   # first = 1,    rest = [2, 3, 4]
 first, *middle, last = [1, 2, 3, 4]  # first = 1, middle = [2, 3], last = 4
 ```
 
+:::tip[The buffet approach]
+`first, *rest = array`: take what you want, carry the rest back to the table.
+:::
+
 ## Discarding Values
 
 `_` in a destructuring target position is a discard — it accepts a value but does

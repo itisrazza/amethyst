@@ -88,6 +88,10 @@ template = <<~'MSG'
 MSG
 ```
 
+:::tip[Making an entrance]
+For strings that need a dramatic entrance and a lot of stage.
+:::
+
 ### Escape Sequences
 
 | Sequence | Meaning |

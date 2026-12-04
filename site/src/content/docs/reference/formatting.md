@@ -15,6 +15,10 @@ Rules marked `[TBD]` are open questions.
 - **2 spaces** per level. No tabs.
 - The body of every `def/end`, `class/end`, `if/end`, `do/end`, etc. is indented one level.
 
+:::tip[The eternal debate]
+Once `am fmt` exists, it will settle tabs versus spaces forever. Until then, the debate continues, as it always has, as it always will.
+:::
+
 ## Line length
 
 - **No hard limit.** Lines are never truncated or rejected based on length.

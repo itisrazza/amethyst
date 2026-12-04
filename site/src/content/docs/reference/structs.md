@@ -73,6 +73,10 @@ end
 - Mixins cannot be included in structs.
 - Structs cannot be `abstract`.
 
+:::tip[No family trees]
+Structs can't inherit. They're value types: they have values, not ancestors.
+:::
+
 ## .NET Interop
 
 Amethyst structs compile to .NET `struct` types and are fully usable from C#:

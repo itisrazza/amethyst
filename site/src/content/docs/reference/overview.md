@@ -26,6 +26,10 @@ Someone familiar with Ruby should be able to pick it up with minimal friction.
 - Unrestricted dynamic dispatch at runtime
 - Scripting-only use — Amethyst is intended for full projects
 
+:::tip[If you wanted Ruby]
+Ruby is right there, and it's lovely. Say hi from us.
+:::
+
 ## Language Ethos
 
 Amethyst borrows Ruby's commitment to developer happiness. Code should read naturally
@@ -54,6 +58,10 @@ Amethyst method names are mangled for .NET consumers:
 ## Status
 
 This specification is a work in progress. Sections marked `[TBD]` are not yet decided.
+
+:::tip[A note on sobriety]
+"Amethyst" comes from the Greek _amethystos_, "not intoxicated". The ancient Greeks believed the stone prevented drunkenness. We make no such promises about the compiler, though it does try very hard to stop you doing things you'll regret.
+:::
 
 ## Contents
 

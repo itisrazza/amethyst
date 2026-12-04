@@ -71,6 +71,10 @@ def save_user(user: User): Void   # compiles as SaveUser() in IL
 C# sees `SaveUser()`. Amethyst code calling the same assembly resolves `save_user`
 back to `SaveUser` via the `@[AmethystName]` attribute.
 
+:::tip[Like a duck]
+Amethyst is `snake_case` on the surface and `PascalCase` underneath. Like a duck: calm above the water, paddling furiously below.
+:::
+
 ### Generics
 
 C# generic types use Amethyst's `[T]` bracket syntax:

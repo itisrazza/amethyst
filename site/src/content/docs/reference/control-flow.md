@@ -121,6 +121,10 @@ Custom types cannot hook into `case/when` matching beyond implementing `==`.
 
 Pattern matching (destructuring in `when`) is deferred to a future revision.
 
+:::tip[Farewell, `===`]
+There is no `===`. If you knew exactly what it did in Ruby, congratulations: you're in a very small club, and it has been disbanded.
+:::
+
 ---
 
 ## Loops

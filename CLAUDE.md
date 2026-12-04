@@ -15,6 +15,7 @@ Spec files are Starlight pages:
 - The title lives in frontmatter (`title:`), not in an `# H1`; `sidebar.order` follows the overview's contents list.
 - Link to other pages with relative `.md` paths (`types.md#generics`); a build plugin rewrites them to site routes, and the build fails on broken links or anchors.
 - Fence Amethyst code as ` ```amethyst `.
+- `:::tip` asides in spec files are jokes and other non-normative asides. Rules belong in the body text, never in an aside.
 
 **Always update the relevant spec file immediately when a design decision is made.** Do not batch updates or defer them to the end of a session.
 

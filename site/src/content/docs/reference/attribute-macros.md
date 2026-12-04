@@ -35,6 +35,10 @@ field accessors on the class. User code never declares fields manually.
 This differs from Entity Framework's approach where fields are annotated individually
 on the class — Amethyst's ORM story is schema-first, model-second.
 
+:::tip[Why deferred?]
+Macros are powerful, and we'd like to be completely sober before we write them. Fortunately, we know a stone for that.
+:::
+
 ## Open Questions
 
 - How do attribute macros declare what code they generate?

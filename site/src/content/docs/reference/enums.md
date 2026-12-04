@@ -81,6 +81,10 @@ end
 The compiler provides `|`, `&`, `^`, and `~` operators and an `includes?` method.
 Implementation details are deferred.
 
+:::tip[Bilingual by design]
+Cases are `PascalCase` where they're declared and `snake_case` where they're used. Every enum is a little bilingual.
+:::
+
 ---
 
 ## Complex Enums

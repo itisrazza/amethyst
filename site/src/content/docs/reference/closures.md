@@ -164,6 +164,10 @@ Amethyst follows Ruby's return semantics:
 
 Lambdas never throw control flow exceptions — `return` compiles to a normal IL `ret`.
 
+:::tip[Behind the curtain]
+Yes, non-local `return` is an exception under the hood. Every language has a drawer it doesn't open in front of guests.
+:::
+
 ## Control Flow Exceptions
 
 Non-local `return` and `break` from blocks are implemented via exceptions under the hood.

@@ -44,6 +44,10 @@ rescue ParseException => e
 end
 ```
 
+:::tip[About `retry`]
+`retry` runs the `begin` block again. Put a limit on it. Your log files have feelings.
+:::
+
 ## Inline Rescue
 
 For simple fallbacks on a single expression:
