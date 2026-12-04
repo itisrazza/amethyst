@@ -77,23 +77,9 @@ end
 ## `!` Method Convention
 
 Methods ending in `!` signal that they raise on failure rather than returning a
-safe/nil value. The non-`!` variant should return `Nil` or a `Result` type instead:
+safe/nil value. The non-`!` variant should return `nil` or `false` instead:
 
 ```amethyst
 def save(): Bool          # returns false on failure
 def save!(): Void         # raises SaveException on failure
-```
-
-## Result Type
-
-`Result[T, E]` is available in the standard library as an alternative errors-as-values
-approach. It has no special language syntax — it is an ordinary generic type:
-
-```amethyst
-def parse(input: String): Result[Int, ParseException]
-
-result = parse("42")
-value = result.unwrap          # raises if error
-value = result.unwrap_or(0)    # default if error
-value = result rescue 0        # inline fallback
 ```

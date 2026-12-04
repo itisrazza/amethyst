@@ -18,7 +18,6 @@ not user-facing in normal code.
 | Type | Purpose |
 |---|---|
 | `Symbol` | Lightweight interned string identifier (`:name`) |
-| `Result[T, E]` | Errors-as-values type |
 | `ControlFlowReturnException` | Non-local `return` from blocks |
 | `ControlFlowBreakException` | Non-local `break` from blocks |
 
