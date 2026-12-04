@@ -44,28 +44,26 @@ puts x      # 20
 ### Shadowing with `var`
 
 `var` explicitly introduces a new binding in the current scope, shadowing any
-existing variable of the same name. The outer binding is freed once no references
-to it remain:
+existing variable of the same name. The outer binding is untouched:
 
 ```amethyst
 x = 10
 
 if condition
-  var x = 20   # new binding — outer x is unchanged and can be freed here
+  var x = 20   # new binding — outer x is unchanged
 end
 
 puts x          # 10
 ```
 
-`var` is also the mechanism for type reassignment — introducing a new binding with
-a narrower or different type:
+`var` is also how a name is reused for a value of a different type further down the
+same method. Plain assignment cannot change a variable's type:
 
 ```amethyst
-value = get_value   # value: String?
+input = read_line          # input: String
+input = input.to_int       # compile error — input is a String
 
-if value
-  var value = value.upcase   # new binding — value: String (non-nullable)
-end
+var input = input.to_int   # new binding — input: Int from here on
 ```
 
 ---
