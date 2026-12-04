@@ -1,0 +1,36 @@
+# Kernel methods
+#
+# The methods available everywhere without an import: puts, print, p, pp,
+# rand and sleep.
+
+def main
+  puts "puts adds a newline"
+  print "print does not"
+  puts
+  puts 42
+  puts
+
+  p "p shows strings with their quotes"
+  p 42
+  pp "pp is p for big nested values"
+
+  roll = rand(6) + 1
+  puts roll >= 1 && roll <= 6
+  puts rand(1)
+
+  sleep(0.01)
+  puts "awake again"
+end
+
+# Expected output:
+#
+# puts adds a newline
+# print does not
+# 42
+#
+# "p shows strings with their quotes"
+# 42
+# "pp is p for big nested values"
+# True
+# 0
+# awake again

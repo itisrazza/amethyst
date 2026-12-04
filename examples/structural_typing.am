@@ -1,0 +1,65 @@
+# Structural typing
+#
+# Private methods may leave parameter types out. The compiler works out
+# what each argument must provide from how it is used, and checks every
+# call at compile time.
+
+class Tramper
+  getter name: String
+  getter age: Int
+  getter home: Town
+
+  def initialize(@name: String, @age: Int, @home: Town)
+  end
+end
+
+class Town
+  getter city: String
+
+  def initialize(@city: String)
+  end
+end
+
+class Dog
+  getter name: String
+  getter age: Int
+
+  def initialize(@name: String, @age: Int)
+  end
+end
+
+def main
+  rotorua = Town.new("Rotorua")
+  tramper = Tramper.new("Hemi", 34, rotorua)
+  dog = Dog.new("Rua", 6)
+
+  puts greet(tramper)
+  puts greet(dog)
+  puts describe(tramper)
+  puts describe(dog)
+  puts city_of(tramper)
+end
+
+private def greet(someone)
+  name: String = someone.name
+  "Kia ora, #{name}!"
+end
+
+private def describe(item)
+  name: String = item.name
+  age: Int = item.age
+  "#{name}, age #{age}"
+end
+
+private def city_of(entity)
+  city: String = entity.home.city
+  city
+end
+
+# Expected output:
+#
+# Kia ora, Hemi!
+# Kia ora, Rua!
+# Hemi, age 34
+# Rua, age 6
+# Rotorua

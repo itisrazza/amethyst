@@ -1,0 +1,116 @@
+# Enums
+#
+# Simple enums, explicit values and underlying types, flags, enum methods,
+# the `.case` shorthand in case/when, and complex enums with associated data.
+
+enum Direction
+  North
+  South
+  East
+  West
+
+  def opposite: Direction
+    case self
+    when .north then Direction.south
+    when .south then Direction.north
+    when .east  then Direction.west
+    when .west  then Direction.east
+    end
+  end
+end
+
+enum Priority
+  Low
+  Medium
+  High
+  Critical = 10
+  Blocker
+end
+
+enum HttpStatus
+  Ok                  = 200
+  NotFound            = 404
+  InternalServerError = 500
+end
+
+enum Rating: Byte
+  OneStar = 1
+  TwoStars
+  ThreeStars
+end
+
+@[Flags]
+enum Permission
+  None  = 0
+  Read  = 1
+  Write = 2
+  Exec  = 4
+end
+
+enum Planet
+  Mercury(3.303e+23, 2.4397e6)
+  Venus(4.869e+24, 6.0518e6)
+  Earth(5.976e+24, 6.37814e6)
+
+  getter mass: Float
+  getter radius: Float
+
+  def initialize(@mass: Float, @radius: Float)
+  end
+
+  def surface_gravity: Float
+    6.67300e-11 * @mass / (@radius ** 2)
+  end
+end
+
+def heading(direction: Direction): String
+  case direction
+  when .north then "heading north"
+  when .south then "heading south"
+  else             "going sideways"
+  end
+end
+
+def main
+  direction = Direction.north
+  puts direction
+  puts direction.opposite
+  puts Direction.east.opposite
+  puts heading(Direction.south)
+  puts heading(Direction.west)
+
+  puts Convert.to_int32(Priority.medium)
+  puts Convert.to_int32(Priority.blocker)
+  puts Convert.to_int32(HttpStatus.not_found)
+  puts Convert.to_int32(Rating.three_stars)
+
+  access = Permission.read | Permission.write
+  puts access.includes?(Permission.write)
+  puts access.includes?(Permission.exec)
+  puts access & Permission.read
+  puts access ^ Permission.read
+  puts Convert.to_int32(~Permission.none & (Permission.read | Permission.write | Permission.exec))
+
+  earth = Planet.earth
+  puts Math.round(earth.surface_gravity, 2)
+  puts Planet.mercury.mass < Planet.venus.mass
+end
+
+# Expected output:
+#
+# North
+# South
+# West
+# heading south
+# going sideways
+# 1
+# 11
+# 404
+# 3
+# True
+# False
+# Read
+# Write
+# 7
+# 9.8
+# True

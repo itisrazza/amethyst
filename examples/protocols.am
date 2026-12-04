@@ -1,0 +1,111 @@
+# Protocols
+#
+# Contracts with optional default implementations, implementing several at
+# once, composing protocols, and operator methods.
+
+protocol Describable
+  def name: String
+
+  def describe: String
+    "This is #{name}."
+  end
+end
+
+protocol Ordered[T]
+  def <=>(other: T): Int
+
+  def <(other: T): Bool
+    (self <=> other) < 0
+  end
+
+  def >(other: T): Bool
+    (self <=> other) > 0
+  end
+end
+
+protocol Scored
+  def score: Int
+end
+
+protocol Ranked[T]
+  implements Ordered[T]
+  implements Scored
+end
+
+class Temperature
+  implements Ordered[Temperature], Describable
+
+  getter value: Float
+
+  def initialize(@value: Float)
+  end
+
+  def <=>(other: Temperature): Int
+    @value <=> other.value
+  end
+
+  def name: String
+    "#{@value}°C"
+  end
+end
+
+class Player
+  implements Ranked[Player]
+
+  getter handle: String
+  getter score: Int
+
+  def initialize(@handle: String, @score: Int)
+  end
+
+  def <=>(other: Player): Int
+    @score <=> other.score
+  end
+end
+
+class Mountain
+  implements Describable
+
+  def initialize(@name: String, @height: Int)
+  end
+
+  def name: String
+    @name
+  end
+
+  def describe: String
+    "#{@name} stands #{@height} m tall."
+  end
+end
+
+def introduce(thing: Describable): Void
+  puts thing.describe
+end
+
+def main
+  morning = Temperature.new(8.5)
+  noon = Temperature.new(21.5)
+  puts morning < noon
+  puts morning > noon
+  puts morning <=> noon
+
+  introduce(noon)
+  introduce(Mountain.new("Aoraki", 3724))
+
+  players = [Player.new("kea42", 310), Player.new("tui_fan", 455)]
+  champion = players[0] > players[1] ? players[0] : players[1]
+  puts "#{champion.handle} leads with #{champion.score}"
+
+  ranked: Ranked[Player] = champion
+  puts ranked.score
+end
+
+# Expected output:
+#
+# True
+# False
+# -1
+# This is 21.5°C.
+# Aoraki stands 3724 m tall.
+# tui_fan leads with 455
+# 455

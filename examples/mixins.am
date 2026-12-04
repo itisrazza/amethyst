@@ -1,0 +1,105 @@
+# Mixins
+#
+# Reusable behaviour with requirements, state, `include` for instance
+# methods, `extend` for class methods, and `extend self`.
+
+mixin Countable[T]
+  requires def each(&block: (T) -> Void): Void
+
+  def tally: Int
+    total = 0
+    each { |_item| total += 1 }
+    total
+  end
+
+  def keep(&block: (T) -> Bool): Array[T]
+    kept = [] of T
+    each { |item| kept << item if block.call(item) }
+    kept
+  end
+
+  def contains_any?(&block: (T) -> Bool): Bool
+    each { |item| return true if block.call(item) }
+    false
+  end
+end
+
+mixin Tagged
+  property tags: Array[String] = [] of String
+
+  def tag(label: String): Void
+    @tags << label
+  end
+
+  def tag_list: String
+    String.join(", ", @tags)
+  end
+end
+
+mixin Catalogue[T]
+  abstract def all: Array[T]
+
+  def first_entry: T?
+    all.first
+  end
+end
+
+mixin Units
+  extend self
+
+  def km_to_miles(km: Float): Float
+    Math.round(km * 0.621371, 1)
+  end
+end
+
+class Trail
+  include Countable[String], Tagged
+  include Units
+  extend Catalogue[Trail]
+
+  getter name: String
+
+  def initialize(@name: String, @stops: Array[String], @length_km: Float)
+  end
+
+  def each(&block: (String) -> Void): Void
+    @stops.each(&block)
+  end
+
+  def length_in_miles: Float
+    km_to_miles(@length_km)
+  end
+
+  def self.all: Array[Trail]
+    [Trail.new("Abel Tasman Coast Track", ["Marahau", "Anchorage", "Bark Bay", "Awaroa", "Totaranui"], 60.0)]
+  end
+end
+
+def main
+  trail = Trail.new("Routeburn", ["Routeburn Shelter", "Falls Hut", "Harris Saddle", "Lake Mackenzie", "The Divide"], 32.0)
+  puts trail.tally
+  puts String.join(", ", trail.keep { |stop| stop.contains("Hut") || stop.contains("Lake") })
+  puts trail.contains_any? { |stop| stop.starts_with("Harris") }
+  puts trail.contains_any? { |stop| stop.starts_with("Milford") }
+
+  trail.tag("alpine")
+  trail.tag("great walk")
+  puts trail.tag_list
+
+  puts trail.length_in_miles
+  puts Units.km_to_miles(53.5)
+
+  first = Trail.first_entry
+  puts first&.name
+end
+
+# Expected output:
+#
+# 5
+# Falls Hut, Lake Mackenzie
+# True
+# False
+# alpine, great walk
+# 19.9
+# 33.2
+# Abel Tasman Coast Track

@@ -21,3 +21,7 @@ TestResults/
 # OS
 .DS_Store
 Thumbs.db
+
+# Output of `am build examples/*.am`
+examples/*.dll
+examples/*.runtimeconfig.json

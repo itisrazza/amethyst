@@ -1,0 +1,91 @@
+# Variables and constants
+#
+# Inferred and annotated locals, scoping, shadowing with `var`, and constants
+# at the top level and inside a class.
+
+MAX_GUESTS = 12
+VENUE = "Te Papa"
+OPENING_LINE = greeting_for(VENUE)
+
+def greeting_for(place: String): String
+  "Welcome to #{place}"
+end
+
+class Party
+  DRESS_CODE = "smart casual"
+
+  def self.describe: String
+    "#{DRESS_CODE}, up to #{MAX_GUESTS} guests"
+  end
+end
+
+def main
+  inferred
+  annotated
+  scoping
+  shadowing
+  retyping
+  constants
+end
+
+def inferred
+  name = "Mere"
+  age = 41
+  height = 1.68
+  puts "#{name} is #{age} and #{height} m tall"
+end
+
+def annotated
+  count: Int = 0
+  ratio: Float = 3
+  label: String? = nil
+  count = count + 5
+  puts count
+  puts ratio / 2
+  puts label == nil
+end
+
+def scoping
+  attendees = 10
+  if attendees > 5
+    attendees = 20
+  end
+  puts attendees
+end
+
+def shadowing
+  attendees = 10
+  if attendees > 5
+    var attendees = 99
+    puts attendees
+  end
+  puts attendees
+end
+
+def retyping
+  input = "123"
+  var input = Int32.parse(input)
+  puts input + 1
+end
+
+def constants
+  puts MAX_GUESTS
+  puts OPENING_LINE
+  puts Party::DRESS_CODE
+  puts Party.describe
+end
+
+# Expected output:
+#
+# Mere is 41 and 1.68 m tall
+# 5
+# 1.5
+# True
+# 20
+# 99
+# 10
+# 124
+# 12
+# Welcome to Te Papa
+# smart casual
+# smart casual, up to 12 guests

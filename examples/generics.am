@@ -1,0 +1,133 @@
+# Generics
+#
+# Generic classes, type inference from constructor arguments, constraints
+# with `<`, `&` and `where`, and .NET kind constraints.
+
+class Stack[T]
+  def initialize(*items: T)
+    @items = items
+  end
+
+  def push(item: T): Void
+    @items << item
+  end
+
+  def pop: T
+    item = @items[@items.count - 1]
+    @items.remove_at(@items.count - 1)
+    item
+  end
+
+  def peek: T?
+    @items.last
+  end
+
+  def size: Int
+    @items.count
+  end
+end
+
+class Pair[K, V]
+  getter key: K
+  getter value: V
+
+  def initialize(@key: K, @value: V)
+  end
+
+  def swap: Pair[V, K]
+    Pair.new(@value, @key)
+  end
+end
+
+class Leaderboard[T < Comparable[T]]
+  def initialize
+    @scores = [] of T
+  end
+
+  def add(score: T): Void
+    @scores << score
+  end
+
+  def best: T?
+    @scores.max
+  end
+end
+
+class Registry[K, V] where K < Comparable[K] & Equatable[K], V: class
+  def initialize
+    @entries = {} of K => V
+  end
+
+  def register(key: K, value: V): Void
+    @entries[key] = value
+  end
+
+  def sorted_keys: Array[K]
+    @entries.keys.sort
+  end
+end
+
+class Factory[T] where T: new
+  def build: T
+    T.new
+  end
+end
+
+class Box[T] where T: struct
+  getter contents: T
+
+  def initialize(@contents: T)
+  end
+end
+
+class Widget
+  def initialize
+  end
+
+  def describe: String
+    "a shiny new widget"
+  end
+end
+
+def main
+  stack = Stack[String].new
+  stack.push("tuatara")
+  stack.push("weta")
+  puts stack.pop
+  puts stack.size
+
+  inferred = Stack.new(42)
+  inferred.push(7)
+  puts inferred.peek
+
+  pair = Pair.new("answer", 42)
+  flipped = pair.swap
+  puts "#{flipped.key} -> #{flipped.value}"
+
+  board = Leaderboard[Int].new
+  board.add(31)
+  board.add(87)
+  board.add(54)
+  puts board.best
+
+  registry = Registry[String, String].new
+  registry.register("weta", "insect")
+  registry.register("kea", "parrot")
+  puts String.join(", ", registry.sorted_keys)
+
+  puts Factory[Widget].new.build.describe
+
+  box = Box.new(3.5)
+  puts box.contents
+end
+
+# Expected output:
+#
+# weta
+# 1
+# 7
+# 42 -> answer
+# 87
+# kea, weta
+# a shiny new widget
+# 3.5

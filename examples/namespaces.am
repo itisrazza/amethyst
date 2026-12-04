@@ -1,0 +1,43 @@
+# Namespaces
+#
+# Block-scoped namespaces, referring across them with `::`, importing with
+# `use`, constants scoped to a namespace, and namespaced types as keyword
+# parameters.
+
+namespace Aotearoa::Wildlife do
+  RESERVE = "Zealandia"
+
+  class Bird
+    getter name: String
+
+    def initialize(@name: String)
+    end
+  end
+end
+
+namespace Aotearoa::Tourism do
+  class Guide
+    getter name: String
+
+    def initialize(@name: String)
+    end
+
+    def show(bird:: Aotearoa::Wildlife::Bird, at:: String = Aotearoa::Wildlife::RESERVE): String
+      "#{@name} shows you a #{bird.name} at #{at}"
+    end
+  end
+end
+
+use Aotearoa::Tourism
+
+def main
+  takahe = Aotearoa::Wildlife::Bird.new("takahē")
+  guide = Guide.new("Kiri")
+  puts guide.show(bird: takahe)
+  puts guide.show(bird: takahe, at: "Tiritiri Mātangi")
+end
+
+# Expected output:
+#
+# Kiri shows you a takahē at Zealandia
+# Kiri shows you a takahē at Tiritiri Mātangi

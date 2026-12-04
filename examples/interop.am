@@ -1,0 +1,82 @@
+# .NET interop
+#
+# Fully qualified .NET names, `use`, aliases, generic .NET types, snake_case
+# lookup of PascalCase members, static members, and `out` and `ref`
+# arguments.
+
+use System::Collections::Generic
+use System::Text
+use System::Threading
+
+Json = System::Text::Json
+Names = Array[String]
+
+def main
+  qualified = System::Collections::Generic::List[String].new
+  qualified.add("fully qualified")
+  puts qualified[0]
+
+  queue = Queue[String].new
+  queue.enqueue("first")
+  queue.enqueue("second")
+  puts queue.dequeue
+  puts queue.count
+
+  set = HashSet[Int].new
+  set.add(3)
+  set.add(3)
+  set.add(5)
+  puts set.count
+
+  scores = Dictionary[String, Int].new
+  scores["Aroha"] = 12
+  scores.Add("Wiremu", 9)
+  puts scores.count
+
+  builder = StringBuilder.new
+  builder.append("snake_case ")
+  builder.Append("or PascalCase")
+  puts builder.to_string
+
+  names = Names.new
+  names.add("aliased")
+  puts names[0]
+
+  puts Json::JsonSerializer.serialize(names)
+
+  puts Math.max(3, 11)
+  puts Int32.max_value
+  puts String.is_null_or_empty("")
+  puts Environment.new_line.length > 0
+
+  if Int32.try_parse("2026", out year)
+    puts year + 1
+  end
+  puts Int32.try_parse("twenty", out ignored)
+
+  counter = 41
+  Interlocked.increment(ref counter)
+  puts counter
+
+  ticks = TimeSpan.from_minutes(90)
+  puts ticks.total_hours
+end
+
+# Expected output:
+#
+# fully qualified
+# first
+# 1
+# 2
+# 2
+# snake_case or PascalCase
+# aliased
+# ["aliased"]
+# 11
+# 2147483647
+# True
+# True
+# 2027
+# False
+# 42
+# 1.5

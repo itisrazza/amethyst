@@ -1,0 +1,142 @@
+# Exceptions
+#
+# begin/rescue/else/ensure, several rescue clauses, `retry`, inline rescue,
+# every form of `raise`, custom exception classes, and the `!` convention.
+
+class ParseException < Exception
+  getter line: Int
+
+  def initialize(@line: Int, message: String)
+    super.initialize(message)
+  end
+end
+
+class FlakyException < Exception
+  def initialize(message: String)
+    super.initialize(message)
+  end
+end
+
+def parse_line(line: Int, text: String): Int
+  raise ParseException.new(line, "'#{text}' is not a number") unless text.all? { |c| Char.is_digit(c) }
+  Int32.parse(text)
+end
+
+def clauses(text: String): Void
+  begin
+    value = parse_line(1, text)
+    puts "parsed #{value}"
+  rescue ParseException => e
+    puts "rescued at line #{e.line}: #{e.message}"
+  else
+    puts "no exception raised"
+  ensure
+    puts "ensure always runs"
+  end
+end
+
+def several_rescues(choice: Int): String
+  begin
+    case choice
+    when 1 then raise ParseException.new(7, "bad token")
+    when 2 then raise InvalidOperationException, "not now"
+    when 3 then raise "plain message"
+    end
+    "nothing went wrong"
+  rescue ParseException => e
+    "parse problem on line #{e.line}"
+  rescue InvalidOperationException => e
+    "invalid operation: #{e.message}"
+  rescue RuntimeException => e
+    "something else: #{e.message}"
+  end
+end
+
+def with_retry: Void
+  attempts = 0
+  begin
+    attempts += 1
+    raise FlakyException, "attempt #{attempts} failed" if attempts < 3
+    puts "succeeded on attempt #{attempts}"
+  rescue FlakyException => e
+    puts e.message
+    retry
+  end
+end
+
+def reraise: Void
+  begin
+    begin
+      raise InvalidOperationException, "deep trouble"
+    rescue InvalidOperationException
+      puts "logging and re-raising"
+      raise
+    end
+  rescue InvalidOperationException => e
+    puts "caught again: #{e.message}"
+  end
+end
+
+class Wallet
+  getter balance: Int
+
+  def initialize(@balance: Int)
+  end
+
+  def spend(amount: Int): Bool
+    return false if amount > @balance
+    @balance -= amount
+    true
+  end
+
+  def spend!(amount: Int): Void
+    raise InvalidOperationException, "cannot spend #{amount} of #{@balance}" unless spend(amount)
+  end
+end
+
+def main
+  clauses("42")
+  clauses("4x2")
+
+  puts several_rescues(0)
+  puts several_rescues(1)
+  puts several_rescues(2)
+  puts several_rescues(3)
+
+  with_retry
+  reraise
+
+  fallback = parse_line(1, "oops") rescue -1
+  puts fallback
+
+  wallet = Wallet.new(50)
+  puts wallet.spend(80)
+  wallet.spend!(30)
+  puts wallet.balance
+  begin
+    wallet.spend!(30)
+  rescue InvalidOperationException => e
+    puts e.message
+  end
+end
+
+# Expected output:
+#
+# parsed 42
+# no exception raised
+# ensure always runs
+# rescued at line 1: '4x2' is not a number
+# ensure always runs
+# nothing went wrong
+# parse problem on line 7
+# invalid operation: not now
+# something else: plain message
+# attempt 1 failed
+# attempt 2 failed
+# succeeded on attempt 3
+# logging and re-raising
+# caught again: deep trouble
+# -1
+# False
+# 20
+# cannot spend 30 of 20

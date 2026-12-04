@@ -1,0 +1,101 @@
+# Strings and regular expressions
+#
+# .NET string methods under snake_case names, interpolation, slicing, and
+# regex literals with flags, matching, captures and replacement.
+
+def main
+  basics
+  regex_matching
+  regex_captures
+  regex_replacement
+  regex_flags
+end
+
+def basics
+  title = "  Long White Cloud  ".trim
+  puts title
+  puts title.to_upper
+  puts title.length
+  puts title.starts_with("Long")
+  puts title.replace("White", "Grey")
+  puts title[5...10]
+  puts "#{title.length} characters, #{title.split(" ").length} words"
+
+  builder = System::Text::StringBuilder.new
+  builder.append("kia")
+  builder.append(" ")
+  builder.append("ora")
+  puts builder.to_s
+end
+
+def regex_matching
+  date = /\d{4}-\d{2}-\d{2}/
+  puts date.matches?("Due 2026-12-25")
+  puts date.matches?("Due on Christmas")
+
+  found = date.match("Due 2026-12-25, paid 2026-12-01")
+  if found
+    puts found[0]
+    puts found.start
+  end
+
+  missing = "no digits here".match(/\d+/)
+  puts missing == nil
+
+  totals = "3 kiwi, 12 tui, 7 kea".match_all(/\d+/)
+  puts totals.count
+end
+
+def regex_captures
+  version = /(?<major>\d+)\.(?<minor>\d+)\.(\d+)/.match("Amethyst 0.4.2")
+  return unless version
+  puts version[0]
+  puts version[:major]
+  puts version[:minor]
+  puts version[3]
+end
+
+def regex_replacement
+  puts "the long white cloud".gsub(/\w+/) { |word| word.substring(0, 1).to_upper + word.substring(1) }
+  puts "the long white cloud".sub(/long/, "short")
+  puts String.join("|", "one  two\tthree".split(/\s+/))
+end
+
+def regex_flags
+  puts /kiwi/i.matches?("KIWI")
+  puts /^tui$/m.matches?("kea\ntui\nkiwi")
+  puts /start.*end/s.matches?("start\nmiddle\nend")
+  puts /
+    \d{3}   # area code
+    -
+    \d{4}   # number
+  /x.matches?("555-1234")
+end
+
+# Expected output:
+#
+# Long White Cloud
+# LONG WHITE CLOUD
+# 16
+# True
+# Long Grey Cloud
+# White
+# 16 characters, 3 words
+# kia ora
+# True
+# False
+# 2026-12-25
+# 4
+# True
+# 3
+# 0.4.2
+# 0
+# 4
+# 2
+# The Long White Cloud
+# the short white cloud
+# one|two|three
+# True
+# True
+# True
+# True

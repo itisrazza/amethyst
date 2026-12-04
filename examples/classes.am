@@ -1,0 +1,160 @@
+# Classes
+#
+# Construction, `@` parameter shorthand, properties with defaults, custom
+# property pairs, access modifiers, split getter/setter visibility, class
+# methods and a custom `.new`.
+
+class Tramper
+  property name: String
+  getter trips: Int = 0
+  setter favourite_hut: String
+  property gear: Symbol = :light
+
+  def initialize(@name: String)
+    @favourite_hut = "none yet"
+  end
+
+  def log_trip: Void
+    @trips += 1
+  end
+
+  def describe: String
+    "#{@name} has done #{@trips} trip(s) and loves #{@favourite_hut}"
+  end
+end
+
+class Track
+  def initialize(@first_name: String, @last_name: String)
+  end
+
+  def full_name: String
+    "#{@first_name} #{@last_name}"
+  end
+
+  def full_name=(value: String): Void
+    parts = value.split(" ")
+    @first_name = parts[0]
+    @last_name = parts[1]
+  end
+
+  @[Property]
+  def label: String
+    "Track: #{full_name}"
+  end
+end
+
+class Hut
+  getter bunks: Int
+  private setter bunks: Int
+
+  def initialize(@bunks: Int)
+  end
+
+  def extend_by(extra: Int): Void
+    self.bunks = @bunks + extra
+  end
+end
+
+class Permit
+  def initialize(@code: String)
+  end
+
+  def masked: String
+    "****#{suffix}"
+  end
+
+  private def suffix
+    @code.substring(@code.length - 4)
+  end
+
+  protected def issuer: String
+    "DOC"
+  end
+
+  internal def audit: String
+    "#{issuer} permit #{@code}"
+  end
+
+  private
+
+  def secret_one: String
+    "hidden"
+  end
+
+  def secret_two: String
+    "also hidden"
+  end
+
+  public
+
+  def reveal: String
+    "#{secret_one} and #{secret_two}"
+  end
+end
+
+class Booking
+  getter hut: String
+  getter guests: Int
+
+  def initialize(@hut: String, @guests: Int)
+  end
+
+  def self.for_couple(hut: String): Booking
+    Booking.new(hut, 2)
+  end
+end
+
+class Compass
+  def self.new: self
+    puts "Calibrating compass"
+    super.new
+  end
+end
+
+def main
+  tramper = Tramper.new("Mere")
+  tramper.log_trip
+  tramper.log_trip
+  tramper.favourite_hut = "Mueller Hut"
+  tramper.name = "Mere Parata"
+  puts tramper.describe
+  puts tramper.trips
+  puts tramper.gear
+
+  track = Track.new("Tongariro", "Crossing")
+  puts track.full_name
+  track.full_name = "Routeburn Track"
+  puts track.full_name
+  puts track.label
+
+  hut = Hut.new(20)
+  hut.extend_by(4)
+  puts hut.bunks
+
+  permit = Permit.new("AB12345678")
+  puts permit.masked
+  puts permit.audit
+  puts permit.reveal
+
+  booking = Booking.for_couple("Mueller Hut")
+  puts "#{booking.guests} guests at #{booking.hut}"
+
+  compass = Compass.new
+  puts compass.get_type.name
+end
+
+# Expected output:
+#
+# Mere Parata has done 2 trip(s) and loves Mueller Hut
+# 2
+# :light
+# Tongariro Crossing
+# Routeburn Track
+# Track: Routeburn Track
+# 24
+# ****5678
+# DOC permit AB12345678
+# hidden and also hidden
+# 2 guests at Mueller Hut
+# Calibrating compass
+# Compass

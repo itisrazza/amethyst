@@ -1,0 +1,167 @@
+# Collections
+#
+# Arrays, hashes and ranges with the Enumerable methods: iterating,
+# transforming, filtering, querying, ordering and converting.
+
+class Bird
+  getter name: String
+  getter region: String
+  getter weight_g: Int
+
+  def initialize(@name: String, @region: String, @weight_g: Int)
+  end
+end
+
+def main
+  arrays
+  hashes
+  iterating
+  transforming
+  filtering_and_querying
+  ordering
+  converting
+end
+
+def arrays
+  numbers = [5, 3, 8]
+  numbers << 1
+  numbers.add(13)
+  numbers[0] = 2
+  puts String.join(", ", numbers)
+  puts numbers.count
+  puts numbers[^2]
+  puts String.join(", ", numbers[1..2])
+end
+
+def hashes
+  population = { "Auckland" => 1_700_000, "Wellington" => 215_000 }
+  population["Christchurch"] = 390_000
+  puts population["Wellington"]
+  puts population.count
+  puts population.contains_key("Dunedin")
+
+  for city in population.keys
+    print city[0]
+  end
+  puts
+end
+
+def birds: Array[Bird]
+  [
+    Bird.new("Kiwi", "North Island", 2800),
+    Bird.new("Kea", "South Island", 900),
+    Bird.new("Tūī", "North Island", 120),
+    Bird.new("Takahē", "South Island", 2700),
+    Bird.new("Pīwakawaka", "Everywhere", 8)
+  ]
+end
+
+def iterating
+  %w[tahi rua toru].each_with_index do |word, index|
+    puts "#{index + 1} = #{word}"
+  end
+
+  (1..7).each_slice(3) { |slice| puts String.join(" ", slice) }
+  (1..4).each_cons(2) { |pair| print "[#{String.join(",", pair)}]" }
+  puts
+end
+
+def transforming
+  names = birds.map { |bird| bird.name }
+  puts String.join(", ", names)
+
+  letters = %w[ab cd].flat_map { |word| word.to_char_array.to_array }
+  puts String.join("-", letters)
+
+  total = birds.reduce(0) { |sum, bird| sum + bird.weight_g }
+  puts total
+
+  by_region = birds.group_by { |bird| bird.region }
+  for region in by_region.keys
+    puts "#{region}: #{by_region[region].count}"
+  end
+
+  paired = [1, 2, 3].zip(%w[one two])
+  for pair in paired
+    puts "#{pair.0}=#{pair.1}"
+  end
+end
+
+def filtering_and_querying
+  heavy = birds.select { |bird| bird.weight_g > 1000 }
+  light = birds.reject { |bird| bird.weight_g > 1000 }
+  puts heavy.count
+  puts light.count
+
+  puts String.join(", ", (1..10).take(3))
+  puts String.join(", ", (1..10).drop(8))
+
+  puts birds.any? { |bird| bird.region == "Everywhere" }
+  puts birds.all? { |bird| bird.weight_g > 100 }
+  puts birds.none? { |bird| bird.weight_g > 5000 }
+
+  puts birds.first&.name
+  puts birds.last&.name
+  puts ([] of Int).first == nil
+end
+
+def ordering
+  numbers = [42, 7, 19]
+  puts numbers.min
+  puts numbers.max
+  puts String.join(", ", numbers.sort)
+
+  puts birds.min_by { |bird| bird.weight_g }&.name
+  puts birds.max_by { |bird| bird.weight_g }&.name
+  puts String.join(", ", birds.sort_by { |bird| bird.name.length }.map { |bird| bird.name })
+end
+
+def converting
+  squares = (1..4).map { |n| n * n }.to_array
+  puts String.join(", ", squares)
+
+  lookup = [("kiwi", 2800), ("kea", 900)].to_hash
+  puts lookup["kea"]
+end
+
+# Expected output:
+#
+# 2, 3, 8, 1, 13
+# 5
+# 1
+# 3, 8
+# 215000
+# 3
+# False
+# AWC
+# 1 = tahi
+# 2 = rua
+# 3 = toru
+# 1 2 3
+# 4 5 6
+# 7
+# [1,2][2,3][3,4]
+# Kiwi, Kea, Tūī, Takahē, Pīwakawaka
+# a-b-c-d
+# 6528
+# North Island: 2
+# South Island: 2
+# Everywhere: 1
+# 1=one
+# 2=two
+# 2
+# 3
+# 1, 2, 3
+# 9, 10
+# True
+# False
+# True
+# Kiwi
+# Pīwakawaka
+# True
+# 7
+# 42
+# 7, 19, 42
+# Pīwakawaka
+# Kiwi
+# Kea, Tūī, Kiwi, Takahē, Pīwakawaka

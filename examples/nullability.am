@@ -1,0 +1,105 @@
+# Nullability
+#
+# Non-nullable by default, `T?` for values that might be missing, nil checks
+# that narrow the type, `Bool?` conditions, and safe navigation with `&.`.
+
+class Address
+  getter city: String
+
+  def initialize(@city: String)
+  end
+end
+
+class Person
+  getter name: String
+  getter nickname: String?
+  getter address: Address?
+
+  def initialize(@name: String, @nickname: String? = nil, @address: Address? = nil)
+  end
+end
+
+def find(people: Array[Person], name: String): Person?
+  people.select { |person| person.name == name }.first
+end
+
+def main
+  people = [
+    Person.new("Hemi", "Bro", Address.new("Rotorua")),
+    Person.new("Ana")
+  ]
+
+  narrowing(people)
+  safe_navigation(people)
+  nullable_bools
+end
+
+def narrowing(people: Array[Person])
+  hemi = find(people, "Hemi")
+  if hemi
+    puts hemi.name.to_upper
+  end
+
+  nobody = find(people, "Tama")
+  puts "Tama is not here" unless nobody
+
+  ana = find(people, "Ana")
+  nickname = ana&.nickname
+  if nickname
+    puts "Ana goes by #{nickname}"
+  else
+    puts "Ana has no nickname"
+  end
+end
+
+def safe_navigation(people: Array[Person])
+  hemi: Person? = find(people, "Hemi")
+  ana: Person? = find(people, "Ana")
+  nobody: Person? = nil
+
+  puts hemi&.address&.city
+  puts ana&.address&.city == nil
+  puts nobody&.name == nil
+
+  score: Int? = 40
+  missing: Int? = nil
+  puts score&.+ 2
+  puts missing&.+ 2 == nil
+
+  crowd: Array[Person]? = people
+  puts crowd&.[0]&.name
+end
+
+def lookup_flag(name: String): Bool?
+  case name
+  when "beta" then true
+  when "legacy" then false
+  else nil
+  end
+end
+
+def nullable_bools
+  for name in %w[beta legacy unknown]
+    flag = lookup_flag(name)
+    if flag
+      puts "#{name}: on"
+    else
+      puts "#{name}: off"
+    end
+  end
+end
+
+# Expected output:
+#
+# HEMI
+# Tama is not here
+# Ana has no nickname
+# Rotorua
+# True
+# True
+# 42
+# True
+# Hemi
+# beta: on
+# legacy: off
+# unknown: off

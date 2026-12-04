@@ -1,0 +1,49 @@
+# Async and await
+#
+# `async` methods with unwrapped return types, awaiting Amethyst and .NET
+# tasks, holding a task before awaiting it, and async lambdas.
+
+use System::Threading::Tasks
+
+async def brew(drink: String, minutes: Int): String
+  await Task.delay(minutes * 10)
+  "#{drink} is ready"
+end
+
+async def announce(message: String): Void
+  await Task.delay(1)
+  puts message
+end
+
+async def order: Int
+  flat_white = brew("flat white", 3)
+  long_black = brew("long black", 1)
+
+  puts await long_black
+  puts await flat_white
+
+  all = await Task.when_all(brew("mochaccino", 2), brew("chai", 1))
+  all.length
+end
+
+def main
+  task = order
+  count = task.result
+  puts "#{count} more drinks"
+
+  announce("Café closed").wait
+
+  shout = async ->(word: String): String {
+    await Task.delay(1)
+    word.to_upper
+  }
+  puts shout.call("last orders").result
+end
+
+# Expected output:
+#
+# long black is ready
+# flat white is ready
+# 2 more drinks
+# Café closed
+# LAST ORDERS

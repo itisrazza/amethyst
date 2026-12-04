@@ -1,0 +1,97 @@
+# Destructuring
+#
+# Multiple assignment, swapping, splats, discards, type annotations, nesting,
+# hash-style destructuring, `var`, custom deconstruction, tuples and block
+# parameters.
+
+class Point
+  def initialize(@x: Int, @y: Int)
+  end
+
+  def deconstruct: Array[Int]
+    [@x, @y]
+  end
+
+  def deconstruct_keys(*keys: Symbol): Hash[Symbol, Int]
+    { x: @x, y: @y }
+  end
+end
+
+def min_max(items: Array[Int]): Tuple[Int, Int]
+  sorted = items.sort
+  (sorted[0], sorted[sorted.count - 1])
+end
+
+def main
+  a, b = [1, 2]
+  a, b = b, a
+  puts "#{a} #{b}"
+
+  first, *rest = [1, 2, 3, 4]
+  *init, last = [1, 2, 3, 4]
+  head, *middle, tail = [1, 2, 3, 4]
+  puts "#{first} | #{String.join(",", rest)}"
+  puts "#{String.join(",", init)} | #{last}"
+  puts "#{head} | #{String.join(",", middle)} | #{tail}"
+
+  _, second, _ = [10, 20, 30]
+  puts second
+
+  name: String, age: Int = ("Tama", 27)
+  puts "#{name} is #{age}"
+
+  outer, (inner_a, inner_b) = (1, (2, 3))
+  puts outer + inner_a + inner_b
+
+  person = { name: "Kiri", city: "Napier" }
+  { name:, city: } = person
+  puts "#{name} lives in #{city}"
+  { name: who, city: where } = person
+  puts "#{who} from #{where}"
+
+  count = 1
+  var count, total = [5, 50]
+  puts count + total
+
+  point = Point.new(3, 7)
+  x, y = point
+  puts x * y
+  { x:, y: } = point
+  puts x + y
+
+  low, high = min_max([12, 4, 31, 9])
+  puts "#{low}..#{high}"
+
+  pair: Tuple[String, Int] = ("Mere", 41)
+  who_else, years = pair
+  puts "#{who_else} is #{years}"
+
+  [[1, 2], [3, 4]].each do |(left, right)|
+    puts "#{left} and #{right}"
+  end
+
+  { kiwi: "flightless", kea: "cheeky" }.each do |(bird, trait)|
+    puts "#{bird.name}: #{trait}"
+  end
+end
+
+# Expected output:
+#
+# 2 1
+# 1 | 2,3,4
+# 1,2,3 | 4
+# 1 | 2,3 | 4
+# 20
+# Tama is 27
+# 6
+# Kiri lives in Napier
+# Kiri from Napier
+# 55
+# 21
+# 10
+# 4..31
+# Mere is 41
+# 1 and 2
+# 3 and 4
+# kiwi: flightless
+# kea: cheeky

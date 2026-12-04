@@ -1,0 +1,134 @@
+# Control flow
+#
+# Conditionals as statements and expressions, the ternary, case/when with
+# value, type and range matching, and every kind of loop.
+
+def main
+  conditionals
+  conditional_expressions
+  case_when
+  loops
+  loop_control
+end
+
+def conditionals
+  temperature = 23
+
+  if temperature > 25
+    puts "Scorcher"
+  elsif temperature > 18
+    puts "Shorts weather"
+  else
+    puts "Jandals and a jersey"
+  end
+
+  unless temperature < 10
+    puts "No frost tonight"
+  end
+
+  puts "Pack the chilly bin" if temperature > 20
+  puts "Bring a brolly" unless temperature > 15
+end
+
+def conditional_expressions
+  raining = false
+  plan = if raining then "museum" else "beach" end
+  mood = unless raining then "sunny" else "grumpy" end
+  gear = raining ? "umbrella" : "sunhat"
+  puts "#{plan}, #{mood}, #{gear}"
+end
+
+def describe(value: Any): String
+  case value
+  when :kiwi        then "a national symbol"
+  when 1, 2, 3      then "a small number"
+  when 4..9         then "a medium number"
+  when String       then "the string \"#{value}\""
+  else                   "something else"
+  end
+end
+
+def grade(letter: Char): String
+  case letter
+  when 'a'..'m' then "first half"
+  when 'n'..'z' then "second half"
+  else               "not a letter"
+  end
+end
+
+def case_when
+  puts describe(:kiwi)
+  puts describe(2)
+  puts describe(7)
+  puts describe("pōhutukawa")
+  puts describe(3.5)
+  puts grade('k')
+  puts grade('w')
+end
+
+def loops
+  count = 3
+  while count > 0
+    print "#{count} "
+    count -= 1
+  end
+  puts "liftoff"
+
+  until count == 3
+    count += 1
+  end
+  puts count
+
+  for bird in %w[kiwi kea tui]
+    puts "Spotted a #{bird}"
+  end
+
+  for letter in "abc"
+    print letter.to_s.to_upper
+  end
+  puts
+
+  for i = 0; i < 5; i += 2
+    print i
+  end
+  puts
+end
+
+def loop_control
+  attempts = 0
+  loop do
+    attempts += 1
+    next if attempts == 2
+    print attempts
+    break if attempts >= 4
+  end
+  puts
+
+  for n in 1..10
+    next if n % 2 == 0
+    break if n > 7
+    print n
+  end
+  puts
+end
+
+# Expected output:
+#
+# Shorts weather
+# No frost tonight
+# Pack the chilly bin
+# beach, sunny, sunhat
+# a national symbol
+# a small number
+# a medium number
+# the string "pōhutukawa"
+# something else
+# first half
+# second half
+# 3 2 1 liftoff
+# 3
+# kiwi kea tui
+# ABC
+# 024
+# 134
+# 1357

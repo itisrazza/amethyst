@@ -1,0 +1,60 @@
+# Disposable and `use`
+#
+# Implementing Disposable, and `use` disposing of an object however its
+# block finishes: normally, by raising, or by returning early.
+
+class Lease
+  implements Disposable
+
+  def initialize(@name: String)
+    puts "open #{@name}"
+  end
+
+  def read: String
+    "reading #{@name}"
+  end
+
+  def dispose: Void
+    puts "close #{@name}"
+  end
+end
+
+def first_line(path: String): String
+  Lease.new(path).use do |lease|
+    return "#{lease.read} (returned early)"
+  end
+  "not reached"
+end
+
+def main
+  Lease.new("notes.txt").use do |lease|
+    puts lease.read
+  end
+
+  begin
+    Lease.new("broken.txt").use do |lease|
+      raise "the file was empty"
+    end
+  rescue RuntimeException => e
+    puts "rescued: #{e.message}"
+  end
+
+  puts first_line("poem.txt")
+
+  System::IO::StringReader.new("line one\nline two").use do |reader|
+    puts reader.read_line
+  end
+end
+
+# Expected output:
+#
+# open notes.txt
+# reading notes.txt
+# close notes.txt
+# open broken.txt
+# close broken.txt
+# rescued: the file was empty
+# open poem.txt
+# close poem.txt
+# reading poem.txt (returned early)
+# line one

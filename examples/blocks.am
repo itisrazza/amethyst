@@ -1,0 +1,176 @@
+# Blocks and closures
+#
+# Brace and do/end blocks, typed block parameters and `yield`, lambdas,
+# passing blocks with `&`, closures over local state, and how `return`,
+# `next` and `break` behave inside blocks and lambdas.
+
+def main
+  block_forms
+  yielding
+  lambdas
+  block_passing
+  closures
+  return_semantics
+end
+
+def block_forms
+  numbers = [1, 2, 3]
+  doubled = numbers.map { |n| n * 2 }
+  tripled = numbers.map do |n|
+    n * 3
+  end
+  puts String.join(", ", doubled)
+  puts String.join(", ", tripled)
+end
+
+def twice(&block: () -> Void): Void
+  yield
+  yield
+end
+
+def with_index(items: Array[String], &block: (String, Int) -> Void): Void
+  index = 0
+  for item in items
+    yield item, index
+    index += 1
+  end
+end
+
+def transform(value: Int, &block: (Int) -> Int): Int
+  block.call(value)
+end
+
+def yielding
+  twice { puts "Hip hip hooray!" }
+  with_index(%w[kererū pūkeko]) do |bird, index|
+    puts "#{index + 1}. #{bird}"
+  end
+  puts transform(10) { |n| n * n }
+end
+
+def lambdas
+  square = ->(x: Int) { x * x }
+  add = ->(a: Int, b: Int): Int { a + b }
+  hello = -> { "hello from a lambda" }
+
+  puts square.call(7)
+  puts add.call(2, 3)
+  puts hello.call
+end
+
+def double(x: Int): Int
+  x * 2
+end
+
+class Formatter
+  def initialize(@prefix: String)
+  end
+
+  def format(value: Int): String
+    "#{@prefix}#{value}"
+  end
+end
+
+def apply(items: Array[Int], &block: (Int) -> Int): Array[Int]
+  items.map(&block)
+end
+
+def block_passing
+  numbers = [1, 2, 3]
+  negate = ->(x: Int) { -x }
+
+  puts String.join(", ", numbers.map(&negate))
+  puts String.join(", ", apply(numbers, &negate))
+  puts String.join(", ", %w[tui kea].map(&:to_upper))
+  puts String.join(", ", numbers.map(&method(:double)))
+
+  money = Formatter.new("$")
+  puts String.join(", ", numbers.map(&money.method(:format)))
+end
+
+def make_counter: () -> Int
+  count = 0
+  -> { count += 1 }
+end
+
+def closures
+  counter = make_counter
+  counter.call
+  counter.call
+  puts counter.call
+
+  total = 0
+  [5, 10, 15].each { |n| total += n }
+  puts total
+end
+
+def first_even(numbers: Array[Int]): Int?
+  numbers.each do |n|
+    return n if n % 2 == 0
+  end
+  nil
+end
+
+def lambda_return: String
+  check = ->(n: Int): String {
+    return "big" if n > 10
+    "small"
+  }
+  "#{check.call(50)} then #{check.call(5)}"
+end
+
+def stop_at_three: Void
+  [1, 2, 3, 4, 5].each do |n|
+    next if n == 2
+    break if n > 3
+    puts "visited #{n}"
+  end
+  puts "after the loop"
+end
+
+def outer: String
+  inner do
+    return "returned straight from outer"
+  end
+  "never reached"
+end
+
+def inner(&block: () -> Void): Void
+  yield
+  puts "never printed"
+end
+
+def return_semantics
+  puts first_even([3, 7, 8, 10])
+  puts first_even([1, 3]) == nil
+  puts lambda_return
+  stop_at_three
+  puts outer
+end
+
+# Expected output:
+#
+# 2, 4, 6
+# 3, 6, 9
+# Hip hip hooray!
+# Hip hip hooray!
+# 1. kererū
+# 2. pūkeko
+# 100
+# 49
+# 5
+# hello from a lambda
+# -1, -2, -3
+# -1, -2, -3
+# TUI, KEA
+# 2, 4, 6
+# $1, $2, $3
+# 3
+# 30
+# 8
+# True
+# big then small
+# visited 1
+# visited 3
+# after the loop
+# returned straight from outer

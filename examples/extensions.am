@@ -1,0 +1,56 @@
+# Extensions
+#
+# Adding methods to existing types, including .NET's own String, generic
+# Array[T], and the Kernel methods available everywhere.
+
+extension class String
+  def palindrome?: Bool
+    letters = self.to_lower.replace(" ", "")
+    (0...letters.length / 2).all? { |i| letters[i] == letters[letters.length - 1 - i] }
+  end
+
+  def word_count: Int
+    self.split(" ").length
+  end
+end
+
+extension class Array[T]
+  def second: T?
+    self.count > 1 ? self[1] : nil
+  end
+end
+
+extension class Int
+  def times_table(upto: Int): Array[Int]
+    (1..upto).map { |n| n * self }
+  end
+end
+
+extension class Amethyst::Kernel
+  def headline(text: String): Void
+    puts "== #{text.to_upper} =="
+  end
+end
+
+def main
+  headline "extensions"
+
+  puts "Never odd or even".palindrome?
+  puts "Aotearoa".palindrome?
+  puts "the quick brown fox".word_count
+
+  puts %w[kiwi kea tui].second
+  puts ([] of String).second == nil
+
+  puts String.join(" ", 7.times_table(5))
+end
+
+# Expected output:
+#
+# == EXTENSIONS ==
+# True
+# False
+# 4
+# kea
+# True
+# 7 14 21 28 35

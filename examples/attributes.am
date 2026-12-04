@@ -1,0 +1,73 @@
+# Attributes
+#
+# Applying .NET attributes to classes, methods and properties, stacking
+# them, and defining a custom attribute that is read back with reflection.
+
+class RouteAttribute < Attribute
+  property path: String
+  property verb: Symbol = :get
+
+  def initialize(@path: String, verb:: Symbol = :get)
+    @verb = verb
+  end
+end
+
+class DescriptionAttribute < Attribute
+  getter text: String
+
+  def initialize(@text: String)
+  end
+end
+
+@[Serializable]
+@[Description("Keeps track of huts")]
+class HutsController
+  @[Description("Hut name")]
+  property name: String = "Mueller Hut"
+
+  @[Route("/huts")]
+  def index: String
+    "all huts"
+  end
+
+  @[Route("/huts", verb: :post)]
+  @[Obsolete("Book through the DOC website instead")]
+  def create: String
+    "booked"
+  end
+end
+
+def describe_route(controller: HutsController, method_name: String): Void
+  method = controller.get_type.get_method(method_name)
+  return unless method
+  for attribute in method.get_custom_attributes(false)
+    case attribute
+    when RouteAttribute
+      puts "#{attribute.verb.name.to_upper} #{attribute.path} -> #{method_name}"
+    end
+  end
+end
+
+def main
+  controller = HutsController.new
+  controller_type = controller.get_type
+  puts controller_type.is_serializable
+
+  for attribute in controller_type.get_custom_attributes(false)
+    case attribute
+    when DescriptionAttribute then puts attribute.text
+    end
+  end
+
+  describe_route(controller, "Index")
+  describe_route(controller, "Create")
+  puts controller.index
+end
+
+# Expected output:
+#
+# True
+# Keeps track of huts
+# GET /huts -> Index
+# POST /huts -> Create
+# all huts

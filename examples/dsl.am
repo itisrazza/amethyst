@@ -1,0 +1,112 @@
+# Receiver blocks
+#
+# A small HTML builder. Each block declares the type of `self` inside it
+# with `with`, so `title`, `h1` and `li` are checked at compile time.
+
+class HeadBuilder
+  def initialize
+    @parts = [] of String
+  end
+
+  def title(text: String): Void
+    @parts << "<title>#{text}</title>"
+  end
+
+  def render: String
+    "<head>#{String.join("", @parts)}</head>"
+  end
+end
+
+class ListBuilder
+  def initialize
+    @items = [] of String
+  end
+
+  def li(text: String): Void
+    @items << "<li>#{text}</li>"
+  end
+
+  def render: String
+    "<ul>#{String.join("", @items)}</ul>"
+  end
+end
+
+class BodyBuilder
+  def initialize
+    @parts = [] of String
+  end
+
+  def h1(text: String): Void
+    @parts << "<h1>#{text}</h1>"
+  end
+
+  def ul(&block: () -> Void with ListBuilder): Void
+    list = ListBuilder.new
+    yield list
+    @parts << list.render
+  end
+
+  def each_li(items: Array[String], &block: (String) -> Void with ListBuilder): Void
+    list = ListBuilder.new
+    for item in items
+      yield list, item
+    end
+    @parts << list.render
+  end
+
+  def render: String
+    "<body>#{String.join("", @parts)}</body>"
+  end
+end
+
+class HtmlBuilder
+  def initialize
+    @parts = [] of String
+  end
+
+  def head(&block: () -> Void with HeadBuilder): Void
+    builder = HeadBuilder.new
+    yield builder
+    @parts << builder.render
+  end
+
+  def body(&block: () -> Void with BodyBuilder): Void
+    builder = BodyBuilder.new
+    yield builder
+    @parts << builder.render
+  end
+
+  def render: String
+    "<html>#{String.join("", @parts)}</html>"
+  end
+end
+
+def html(&block: () -> Void with HtmlBuilder): HtmlBuilder
+  builder = HtmlBuilder.new
+  yield builder
+  builder
+end
+
+def main
+  page = html do
+    head do
+      title "Birds of Aotearoa"
+    end
+    body do
+      h1 "Native birds"
+      ul do
+        li "Kiwi"
+        li "Kākāpō"
+      end
+      each_li(%w[Tūī Kea]) do |name|
+        li name.to_upper
+      end
+    end
+  end
+
+  puts page.render
+end
+
+# Expected output:
+#
+# <html><head><title>Birds of Aotearoa</title></head><body><h1>Native birds</h1><ul><li>Kiwi</li><li>Kākāpō</li></ul><ul><li>TŪĪ</li><li>KEA</li></ul></body></html>

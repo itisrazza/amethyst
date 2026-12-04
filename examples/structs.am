@@ -1,0 +1,65 @@
+# Structs
+#
+# Value types with generated constructors, custom validation in
+# `initialize`, protocols on structs, and copy-on-assignment semantics.
+
+struct Point
+  x: Float
+  y: Float
+
+  def distance_to(other: Point): Float
+    Math.sqrt((x - other.x) ** 2 + (y - other.y) ** 2)
+  end
+end
+
+struct Percentage
+  value: Float
+
+  def initialize(value: Float)
+    raise ArgumentException, "#{value} is out of range" if value < 0.0 || value > 100.0
+    @value = value
+  end
+end
+
+struct Reading
+  implements Comparable[Reading]
+
+  celsius: Float
+
+  def <=>(other: Reading): Int
+    celsius <=> other.celsius
+  end
+end
+
+def main
+  origin = Point.new(0.0, 0.0)
+  corner = Point.new(x: 3.0, y: 4.0)
+  puts origin.distance_to(corner)
+
+  copy = corner
+  copy.x = 30.0
+  puts corner.x
+  puts copy.x
+
+  puts Percentage.new(42.5).value
+  begin
+    Percentage.new(120.0)
+  rescue ArgumentException => e
+    puts e.message
+  end
+
+  readings = [Reading.new(18.5), Reading.new(12.0), Reading.new(23.5)]
+  coldest = readings.min
+  puts coldest&.celsius
+  puts Reading.new(10.0) < Reading.new(11.0)
+end
+
+# Expected output:
+#
+# 5
+# 3
+# 30
+# 42.5
+# 120 is out of range
+# 12
+# True

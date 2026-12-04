@@ -1,0 +1,28 @@
+# Null safety off
+#
+# With `null_safety off` at the top of a file, every reference type may be
+# nil, as in C# before nullable reference types. This is meant for code
+# that talks to older .NET libraries.
+
+null_safety off
+
+def shout(word: String): String
+  return "(silence)" if word == nil
+  word.to_upper
+end
+
+def main
+  greeting: String = "kia ora"
+  unset: String = Environment.get_environment_variable("AMETHYST_EXAMPLE_NEVER_SET")
+  nothing: String = nil
+
+  puts shout(greeting)
+  puts shout(unset)
+  puts shout(nothing)
+end
+
+# Expected output:
+#
+# KIA ORA
+# (silence)
+# (silence)

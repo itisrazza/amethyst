@@ -14,3 +14,7 @@ def main: Void
   greeter = Greeter.new("Razz")
   greeter.greet
 end
+
+# Expected output:
+#
+# Hi, Razz

@@ -1,0 +1,250 @@
+# Methods
+#
+# Implicit returns, Nil, Void and Never, predicate and bang methods,
+# keyword, default and variadic parameters, splatting, aliases, private
+# return type inference, and generic methods.
+
+def main
+  returns
+  predicates_and_bangs
+  parameters
+  splatting
+  aliases
+  generics
+end
+
+# --- Returns ---------------------------------------------------------------
+
+def double(x: Int): Int
+  x * 2
+end
+
+def shout(word: String): String
+  return "..." if word.length == 0
+  "#{word.to_upper}!"
+end
+
+def log(message: String)
+  puts "[log] #{message}"
+end
+
+def announce(message: String): Void
+  puts "[announce] #{message}"
+end
+
+def nothing: Nil
+  nil
+end
+
+def fail(message: String): Never
+  raise message
+end
+
+private def triple(x: Int)
+  x * 3
+end
+
+def returns
+  puts double(21)
+  puts shout("kia ora")
+  puts shout("")
+  log "methods without a return type return nil"
+  announce "Void methods return nothing at all"
+  puts nothing == nil
+  puts triple(5)
+
+  safe = if double(2) == 4 then "maths works" else fail("maths is broken") end
+  puts safe
+end
+
+# --- Predicates and bangs --------------------------------------------------
+
+class Basket
+  def initialize
+    @items = [] of String
+  end
+
+  def empty?
+    @items.count == 0
+  end
+
+  def has_kumara?
+    @items.contains("kūmara")
+  end
+
+  def first?: String?
+    @items.first
+  end
+
+  def add(item: String): Void
+    @items << item
+  end
+
+  def remove(item: String): Bool
+    @items.remove(item)
+  end
+
+  def remove!(item: String): Void
+    raise "#{item} is not in the basket" unless remove(item)
+  end
+
+  def sort!: Void
+    @items.Sort
+  end
+
+  def contents: String
+    String.join(", ", @items)
+  end
+end
+
+def predicates_and_bangs
+  basket = Basket.new
+  puts basket.empty?
+  puts basket.first? == nil
+
+  basket.add("taro")
+  basket.add("kūmara")
+  basket.add("puha")
+  puts basket.has_kumara?
+  puts basket.first?
+
+  puts basket.remove("feijoa")
+  basket.remove!("puha")
+  puts basket.contents
+
+  basket.sort!
+  puts basket.contents
+end
+
+# --- Parameters ------------------------------------------------------------
+
+def book(guest:: String, nights:: Int = 1, breakfast:: Bool = false): String
+  meal = breakfast ? "with breakfast" : "room only"
+  "#{guest}, #{nights} night(s), #{meal}"
+end
+
+def greet(greeting: String, *names: String): String
+  return "#{greeting}!" if names.count == 0
+  "#{greeting}, #{String.join(" and ", names)}!"
+end
+
+def order(table: Int, course:: String, *dishes: String): String
+  "Table #{table} #{course}: #{String.join(", ", dishes)}"
+end
+
+def parameters
+  puts book(guest: "Rawiri")
+  puts book(guest: "Moana", nights: 3, breakfast: true)
+  puts book(nights: 2, guest: "Kahu")
+  puts greet("Kia ora")
+  puts greet("Kia ora", "Mere", "Tane")
+  puts order(4, "hāngī", "fry bread", course: "mains")
+end
+
+# --- Splatting -------------------------------------------------------------
+
+def splatting
+  names = ["Mere", "Tane", "Kiri"]
+  puts greet("Mōrena", *names)
+
+  more = ["Hone"]
+  puts greet("Mōrena", *names, *more)
+
+  options = { guest: "Aroha" }
+  puts book(**options, nights: 2, breakfast: true)
+end
+
+# --- Aliases ---------------------------------------------------------------
+
+class Thermometer
+  def initialize(@celsius: Float)
+  end
+
+  def fahrenheit: Float
+    @celsius * 9 / 5 + 32
+  end
+
+  alias to_f, fahrenheit
+
+  @[Alias("in_kelvin")]
+  def kelvin: Float
+    @celsius + 273.15
+  end
+end
+
+def aliases
+  thermometer = Thermometer.new(25.0)
+  puts thermometer.fahrenheit
+  puts thermometer.to_f
+  puts thermometer.kelvin
+  puts thermometer.in_kelvin
+end
+
+# --- Generics --------------------------------------------------------------
+
+def identity[T](value: T): T
+  value
+end
+
+def pair_up[T, U](left: Array[T], right: Array[U]): Array[Tuple[T, U]]
+  left.zip(right)
+end
+
+def default_value[T]: T?
+  nil
+end
+
+def largest[T < Comparable[T]](items: Array[T]): T
+  items.reduce(items[0]) { |best, item| item > best ? item : best }
+end
+
+def generics
+  puts identity(42)
+  puts identity("kōwhai")
+  puts identity[Int](7)
+
+  for pair in pair_up([1, 2, 3], ["one", "two", "three"])
+    puts "#{pair.0} is #{pair.1}"
+  end
+
+  puts default_value[String] == nil
+  puts largest([3, 9, 4])
+  puts largest(["kiwi", "tui", "kea"])
+end
+
+# Expected output:
+#
+# 42
+# KIA ORA!
+# ...
+# [log] methods without a return type return nil
+# [announce] Void methods return nothing at all
+# True
+# 15
+# maths works
+# True
+# True
+# True
+# taro
+# False
+# taro, kūmara
+# kūmara, taro
+# Rawiri, 1 night(s), room only
+# Moana, 3 night(s), with breakfast
+# Kahu, 2 night(s), room only
+# Kia ora!
+# Kia ora, Mere and Tane!
+# Table 4 mains: hāngī, fry bread
+# Mōrena, Mere and Tane and Kiri!
+# Mōrena, Mere and Tane and Kiri and Hone!
+# Aroha, 2 night(s), with breakfast
+# 77
+# 77
+# 298.15
+# 298.15
+# 1 is one
+# 2 is two
+# 3 is three
+# True
+# 9
+# tui

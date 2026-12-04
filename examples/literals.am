@@ -1,0 +1,194 @@
+# Literals
+#
+# Every way to write a value down: strings, characters, numbers, symbols,
+# arrays, hashes, ranges and tuples.
+
+def main
+  strings
+  heredocs
+  characters
+  numbers
+  symbols
+  collections
+  ranges
+  tuples
+end
+
+def strings
+  name = "Aroha"
+  puts "Kia ora, #{name}!"
+  puts "Two plus two is #{2 + 2}."
+  puts "Tab:\there"
+  puts "Quotes: \"double\" and \'single\'"
+  puts "Unicode: caf\u00e9, hex: \x41"
+
+  puts """
+    C:\Users\aroha\no\escapes\here
+    #{not interpolated either}
+  """
+
+  word = "pavlova"
+  puts word[0]
+  puts word[1..3]
+  puts word[0...4]
+end
+
+def heredocs
+  name = "Aroha"
+  score = 42
+
+  print <<~MSG
+    Hello, #{name}!
+      Your score is #{score}.
+  MSG
+
+  print <<~'MSG'
+    No #{interpolation} in here.
+  MSG
+end
+
+def characters
+  letter = 'k'
+  newline = '\n'
+  backslash = '\\'
+
+  puts letter
+  puts "one#{newline}two"
+  puts "a#{backslash}b"
+end
+
+def numbers
+  puts 42
+  puts 42_000_000
+  puts 0xFF
+  puts 0b1010
+  puts 0o777
+  puts 3.14
+  puts 42u
+  puts 1_000L
+  puts 42UL
+  puts 2.5f
+  puts 0.5d
+  puts 19.99m
+  puts 0xFFu
+end
+
+def symbols
+  role = :admin
+  puts role
+  puts role.name
+  puts :"has spaces"
+  puts role == :admin
+end
+
+def collections
+  primes = [2, 3, 5, 7]
+  mixed = [1, 2.5]
+  puts String.join(", ", primes)
+  puts String.join(", ", mixed)
+
+  birds = %w[kiwi tui kea]
+  puts String.join(" ", birds)
+
+  fields = %i[name age email]
+  puts fields[1]
+
+  ages = { "Aroha" => 34, "Wiremu" => 29 }
+  puts ages["Wiremu"]
+
+  roles = { aroha: "admin", wiremu: "editor" }
+  puts roles[:aroha]
+
+  empty_names: Array[String] = []
+  more_names = [] of String
+  even_more = Array[String].new
+  lookup = {} of Symbol => String
+  puts empty_names.count + more_names.count + even_more.count + lookup.count
+end
+
+def ranges
+  inclusive = 1..5
+  exclusive = 1...5
+  puts inclusive.start
+  puts inclusive.end
+  puts String.join(", ", inclusive.to_array)
+  puts String.join(", ", exclusive.to_array)
+
+  letters = %w[a b c d e f]
+  puts String.join("", letters[1..3])
+  puts letters[^1]
+  puts String.join("", letters[1..^1])
+
+  for letter in 'x'..'z'
+    print letter
+  end
+  puts
+end
+
+def tuples
+  pair = ("Aroha", 34)
+  triple = ("Wiremu", 29, :editor)
+  single = (42,)
+  plain = (42)
+
+  puts pair.0
+  puts pair.1
+  puts triple.2
+  puts single.0 + plain
+end
+
+# Expected output:
+#
+# Kia ora, Aroha!
+# Two plus two is 4.
+# Tab:	here
+# Quotes: "double" and 'single'
+# Unicode: café, hex: A
+# C:\Users\aroha\no\escapes\here
+# #{not interpolated either}
+# p
+# avl
+# pavl
+# Hello, Aroha!
+#   Your score is 42.
+# No #{interpolation} in here.
+# k
+# one
+# two
+# a\b
+# 42
+# 42000000
+# 255
+# 10
+# 511
+# 3.14
+# 42
+# 1000
+# 42
+# 2.5
+# 0.5
+# 19.99
+# 255
+# :admin
+# admin
+# :has spaces
+# True
+# 2, 3, 5, 7
+# 1, 2.5
+# kiwi tui kea
+# :age
+# 29
+# admin
+# 0
+# 1
+# 5
+# 1, 2, 3, 4, 5
+# 1, 2, 3, 4
+# bcd
+# f
+# bcde
+# xyz
+# Aroha
+# 34
+# :editor
+# 84

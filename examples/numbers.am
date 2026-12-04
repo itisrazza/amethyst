@@ -1,0 +1,155 @@
+# Numbers and operators
+#
+# Numeric types, implicit widening, explicit narrowing, operator precedence,
+# bitwise operators and compound assignment.
+
+def main
+  widening
+  narrowing
+  other_types
+  arithmetic
+  precedence
+  bitwise
+  compound_assignment
+  logic
+end
+
+def widening
+  small: Byte = 200
+  whole: Int = small + 100
+  big: Long = 3_000_000_000L
+  half: Float = 0.5
+
+  puts whole
+  puts whole + big
+  puts whole + half
+  puts big + half
+end
+
+def narrowing
+  price: Float = 3.99
+  puts price.to_int
+  puts price.to_long
+  puts (-price).to_int
+  puts 7.to_float / 2
+  puts 300.to_byte
+end
+
+def other_types
+  unsigned: UInt = 4_000_000_000u
+  puts unsigned + 1L
+
+  money: Decimal = 19.99m
+  puts money * 3
+
+  weight: Single = 1.5f
+  puts weight + 1
+end
+
+def arithmetic
+  puts 17 / 5
+  puts 17 % 5
+  puts 17.0 / 5
+  puts 2 ** 10
+  puts -7 / 2
+  puts 1 <=> 2
+  puts 2 <=> 2
+  puts 3 <=> 2
+end
+
+def precedence
+  puts 2 + 3 * 4
+  puts (2 + 3) * 4
+  puts 2 ** 3 ** 2
+  puts -2 ** 2
+  puts 1 + 2 << 1
+  puts 10 - 4 - 3
+end
+
+def bitwise
+  flags = 0b1100
+  puts flags & 0b1010
+  puts flags | 0b0011
+  puts flags ^ 0b1111
+  puts ~flags
+  puts flags << 2
+  puts flags >> 2
+end
+
+def compound_assignment
+  total = 10
+  total += 5
+  total -= 3
+  total *= 4
+  total /= 6
+  total %= 5
+  puts total
+
+  power = 3
+  power **= 3
+  puts power
+
+  bits = 1
+  bits <<= 4
+  bits |= 0b0011
+  bits &= 0b1110
+  bits ^= 0b0100
+  bits >>= 1
+  puts bits
+end
+
+def logic
+  sunny = true
+  windy = false
+  puts sunny && windy
+  puts sunny || windy
+  puts !windy
+  calm = not windy
+  puts calm
+  sunny and puts "Sunscreen on"
+  windy or puts "Kites stay home"
+end
+
+# Expected output:
+#
+# 300
+# 3000000300
+# 300.5
+# 3000000000.5
+# 3
+# 3
+# -3
+# 3.5
+# 44
+# 4000000001
+# 59.97
+# 2.5
+# 3
+# 2
+# 3.4
+# 1024
+# -3
+# -1
+# 0
+# 1
+# 14
+# 20
+# 512
+# 4
+# 6
+# 3
+# 8
+# 15
+# 3
+# -13
+# 48
+# 3
+# 3
+# 27
+# 3
+# False
+# True
+# True
+# True
+# Sunscreen on
+# Kites stay home

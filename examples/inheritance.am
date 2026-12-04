@@ -1,0 +1,116 @@
+# Inheritance
+#
+# Abstract classes, `abstract def` and `requires def`, single inheritance,
+# calling the parent through `super`, and `self` and `super` as types.
+
+abstract class Shape
+  abstract def area: Float
+  requires def name: String
+
+  def describe: String
+    "#{name} with area #{Math.round(area, 2)}"
+  end
+end
+
+class Circle < Shape
+  def initialize(@radius: Float)
+  end
+
+  def area: Float
+    Math::PI * @radius ** 2
+  end
+
+  def name: String
+    "circle"
+  end
+end
+
+class Rectangle < Shape
+  def initialize(@width: Float, @height: Float)
+  end
+
+  def area: Float
+    @width * @height
+  end
+
+  def name: String
+    "rectangle"
+  end
+end
+
+class Square < Rectangle
+  def initialize(side: Float)
+    super.initialize(side, side)
+  end
+
+  def name: String
+    "square (a #{super.name})"
+  end
+
+  def as_rectangle: super
+    self
+  end
+end
+
+class Animal
+  getter name: String
+
+  def initialize(@name: String)
+  end
+
+  def speak: String
+    "..."
+  end
+
+  def copy: self
+    Animal.new(@name)
+  end
+end
+
+class Dog < Animal
+  def initialize(name: String, @breed: String)
+    super.initialize(name)
+  end
+
+  def speak: String
+    super.speak + " Woof!"
+  end
+
+  def introduce: String
+    "#{name} the #{@breed} says #{speak}"
+  end
+
+  def copy: self
+    Dog.new(name, @breed)
+  end
+end
+
+def main
+  shapes: Array[Shape] = [Circle.new(1.5), Rectangle.new(2.0, 3.5), Square.new(4.0)]
+  for shape in shapes
+    puts shape.describe
+  end
+
+  square = Square.new(2.5)
+  rectangle: Rectangle = square.as_rectangle
+  puts rectangle.area
+
+  dog = Dog.new("Rua", "huntaway")
+  puts dog.introduce
+
+  pup: Dog = dog.copy
+  puts pup.speak
+
+  animal: Animal = dog
+  puts animal.speak
+end
+
+# Expected output:
+#
+# circle with area 7.07
+# rectangle with area 7
+# square (a rectangle) with area 16
+# 6.25
+# Rua the huntaway says ... Woof!
+# ... Woof!
+# ... Woof!
