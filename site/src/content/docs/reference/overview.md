@@ -120,9 +120,7 @@ class Square
 end
 ```
 
-#### Open Questions [TBD]
-
-- How interfaces whose names don't start with `I` and a capital letter are named
+Interfaces whose names don't start with `I` and a capital letter keep their exact name.
 
 `@[Alias("...")]` overrides any generated name.
 
