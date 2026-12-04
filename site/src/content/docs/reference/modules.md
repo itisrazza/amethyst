@@ -4,8 +4,9 @@ sidebar:
   order: 8
 ---
 
-Ruby's `module` keyword serves three distinct roles in Amethyst, each with its own
-keyword: namespaces, protocols, mixins, and extensions.
+Ruby's `module` keyword does three jobs. Amethyst gives each its own keyword:
+namespaces, protocols and mixins. Extensions, which stand in for Ruby's open classes,
+are also covered here.
 
 ## Namespaces
 
@@ -78,6 +79,8 @@ end
 class Temperature
   implements Comparable[Temperature]
 
+  getter value: Float
+
   def <=>(other: Temperature): Int
     @value <=> other.value
   end
@@ -118,7 +121,7 @@ mixin Enumerable[T]
   requires def each(&block: (T) -> Void): Void   # including class must implement this — `abstract` is also accepted
 
   def map[R](&block: (T) -> R): Array[R]
-    result = [] of T
+    result = [] of R
     each { |item| result << block.call(item) }
     result
   end

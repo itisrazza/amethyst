@@ -112,6 +112,9 @@ Operators are defined as methods with conventional names:
 
 ```amethyst
 class Vector
+  getter x: Float
+  getter y: Float
+
   def +(other: Vector): Vector
     Vector.new(@x + other.x, @y + other.y)
   end
@@ -125,7 +128,11 @@ class Vector
   end
 
   def []=(index: Int, value: Float): Void
-    index == 0 ? @x = value : @y = value
+    if index == 0
+      @x = value
+    else
+      @y = value
+    end
   end
 end
 ```

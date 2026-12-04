@@ -211,11 +211,12 @@ Class methods are defined with `def self.`:
 
 ```amethyst
 class User
-  def self.create(@name: String): User
+  def self.create(name: String): User
+    User.new(name)
   end
 end
 
-User.create(name: "Alice")
+User.create("Alice")
 ```
 
 Classes behave as objects at compile time (outside of runtime introspection). Class

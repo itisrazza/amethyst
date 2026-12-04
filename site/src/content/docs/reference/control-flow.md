@@ -105,7 +105,7 @@ end
 
 ### Matching Rules
 
-`when` supports two forms of matching:
+`when` supports three forms of matching:
 
 - **Value match** — `when :active`, `when 1, 2, 3`. Compared using `==`. Multiple
   values in one `when` are an OR — any match takes the branch.

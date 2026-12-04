@@ -34,7 +34,7 @@ namespace MyApp::LegacyInterop
 When null-safety is off, all reference types implicitly allow null — matching C#'s
 pre-nullable behaviour. `String?` syntax remains valid but is redundant.
 
-Project-level configuration will be defined as part of the project system specification.
+Project-level configuration is [TBD] and will be part of the [Project System](project-system.md).
 
 ### Safe Navigation (`&.`)
 
@@ -356,6 +356,8 @@ end
 class Temperature
   implements Comparable[Temperature]
 
+  getter value: Float
+
   def <=>(other: Temperature): Int
     @value <=> other.value
   end
@@ -387,8 +389,7 @@ end
 ### Overrides and `super` as a Type
 
 When overriding a method in a subclass, `super` can be used as a type to refer to
-the parent class's type. This is defined alongside the `super` keyword — see
-*Abstract Classes and super* (not yet written).
+the parent class's type — see [`super` as a Type](classes.md#super-as-a-type).
 
 ### Restrictions
 

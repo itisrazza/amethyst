@@ -39,13 +39,12 @@ p = Point.new(x: 1.0, y: 2.0)
 A custom `initialize` can be provided to add validation or derived setup:
 
 ```amethyst
-struct Rgb
-  r: Byte
-  g: Byte
-  b: Byte
+struct Percentage
+  value: Float
 
-  def initialize(@r: Byte, @g: Byte, @b: Byte)
-    raise ArgumentException if r > 255 || g > 255 || b > 255
+  def initialize(value: Float)
+    raise ArgumentException, "out of range" if value < 0.0 || value > 100.0
+    @value = value
   end
 end
 ```

@@ -53,7 +53,6 @@ between `snake_case` and `PascalCase` in both directions.
 
 1. Exact match (e.g. `add` → looks for `add`)
 2. `snake_case` → `PascalCase` conversion (e.g. `add` → looks for `Add`)
-3. Name as-is (fallback)
 
 If a collision exists (both `add` and `Add` are defined), the exact-cased variant wins:
 
@@ -154,8 +153,8 @@ The return type annotation is written as the unwrapped type. The compiler wraps 
 
 ```amethyst
 # Calling a C# async method
-async def load_data: Array[User]
-  task = http.GetAsync(url)      # Task[Response] — not yet awaited
+async def load_body(url: String): String
+  task = http.GetAsync(url)      # Task[HttpResponseMessage] — not yet awaited
   response = await task          # unwrap
   await response.Content.ReadAsStringAsync
 end

@@ -98,6 +98,9 @@ enum Planet
   Venus(4.869e+24, 6.0518e6)
   Earth(5.976e+24, 6.37814e6)
 
+  getter mass: Float
+  getter radius: Float
+
   def initialize(@mass: Float, @radius: Float)
   end
 

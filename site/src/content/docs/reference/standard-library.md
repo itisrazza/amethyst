@@ -56,7 +56,9 @@ for Amethyst types, synthesised automatically for types implementing .NET's
 class NumberList
   include Enumerable[Int]
 
-  requires def each(&block: (Int) -> Void): Void
+  def each(&block: (Int) -> Void): Void
+    @items.each(&block)
+  end
 end
 
 # .NET type — synthesised automatically

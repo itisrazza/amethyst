@@ -69,7 +69,10 @@ raise                                              # re-raises current exception
 
 ```amethyst
 class ParseException < Exception
-  def initialize(@line: Int, @message: String)
+  getter line: Int
+
+  def initialize(@line: Int, message: String)
+    super.initialize(message)
   end
 end
 ```

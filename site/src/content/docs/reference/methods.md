@@ -195,7 +195,7 @@ Methods can have multiple names via `alias`. Amethyst adopts Ruby's convention o
 providing multiple spellings for the same method:
 
 ```amethyst
-alias responds_to?, respond_to?   # new name first, original second
+alias respond_to?, responds_to?   # new name first, original second
 alias collect, map
 ```
 
