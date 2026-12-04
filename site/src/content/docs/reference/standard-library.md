@@ -35,9 +35,9 @@ not user-facing in normal code.
 
 | Name | Kind | Purpose |
 |---|---|---|
-| `Comparable` | Protocol | `<=>` ordering |
+| `Comparable[T]` | Protocol | `<=>` ordering |
 | `Hashable` | Protocol | `hash()` for use as hash keys |
-| `Equatable` | Protocol | `==` equality |
+| `Equatable[T]` | Protocol | `==` equality |
 | `DynamicMessages` | Mixin | Opt-in arbitrary message dispatch |
 
 ---

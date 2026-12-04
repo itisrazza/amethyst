@@ -59,14 +59,14 @@ Protocols are pure contracts with optional default implementations, equivalent t
 interfaces. Methods without a body must be implemented by the conforming type.
 
 ```amethyst
-protocol Comparable
-  def <=>(other: self): Int        # no body — must be implemented
+protocol Comparable[T]
+  def <=>(other: T): Int        # no body — must be implemented
 
-  def <(other: self): Bool         # default implementation
+  def <(other: T): Bool         # default implementation
     (self <=> other) < 0
   end
 
-  def >(other: self): Bool
+  def >(other: T): Bool
     (self <=> other) > 0
   end
 end
@@ -76,7 +76,7 @@ end
 
 ```amethyst
 class Temperature
-  implements Comparable
+  implements Comparable[Temperature]
 
   def <=>(other: Temperature): Int
     @value <=> other.value
@@ -88,7 +88,7 @@ Multiple protocols:
 
 ```amethyst
 class User
-  implements Comparable, Serializable
+  implements Comparable[User], Serializable
 end
 ```
 
@@ -99,8 +99,8 @@ protocol Hashable
   def hash(): Int
 end
 
-protocol HashableComparable
-  implements Comparable
+protocol HashableComparable[T]
+  implements Comparable[T]
   implements Hashable
 end
 ```

@@ -239,8 +239,8 @@ Use `<` to express upper bounds (subtype/interface satisfaction). Multiple const
 on a single parameter are joined with `&`.
 
 ```amethyst
-class Stack[T < Comparable]
-class Cache[K < Hashable & Equatable, V]
+class Stack[T < Comparable[T]]
+class Cache[K < Hashable & Equatable[K], V]
 ```
 
 For complex constraints or constraints that reference other type parameters, use a
@@ -254,7 +254,7 @@ class SortedList[T] where T < Comparable[T]
 Type constraints also apply to generic methods:
 
 ```amethyst
-def sort[T < Comparable](items: Array[T]): Array[T]
+def sort[T < Comparable[T]](items: Array[T]): Array[T]
 def zip[T, U](a: Array[T], b: Array[U]): Array[Tuple[T, U]] where T < Equatable[U]
 ```
 
