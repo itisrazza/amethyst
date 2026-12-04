@@ -374,7 +374,8 @@ the parent class's type. This is defined alongside the `super` keyword — see
 
 - `self` as a type is only valid in method parameter and return type positions.
 - It cannot appear in local variable annotations — use the concrete type name there.
-- It cannot appear in generic type arguments: `Array[self]` is a compile error.
+- It cannot appear in generic type arguments: `Array[self]` is a compile error. Use a
+  type parameter instead (`mixin Searchable[T]`, `extend Searchable[User]`).
 
 ---
 

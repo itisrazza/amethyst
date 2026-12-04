@@ -34,7 +34,7 @@ class Connection
   def self.new(*args): self
     existing = cache.find(*args)
     return existing if existing
-    super
+    super.new(*args)
   end
 end
 ```
@@ -354,8 +354,9 @@ class Dog < Animal
 end
 ```
 
-`super` is only valid inside instance methods. It is not storable — it cannot be
-assigned to a variable or passed as an argument.
+In a class method, `super` refers to the parent class, so `super.new` calls the
+parent's `.new`. `super` is not storable — it cannot be assigned to a variable or
+passed as an argument.
 
 ### `super` as a Type
 

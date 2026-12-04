@@ -162,8 +162,8 @@ end
 `include` and `extend` can be used together:
 
 ```amethyst
-mixin Searchable
-  def search(query: String): Array[self]
+mixin Searchable[T]
+  def search(query: String): Array[T]
     # ...
   end
 end
@@ -174,8 +174,8 @@ mixin Timestamps
 end
 
 class User
-  extend Searchable    # adds search as a class method
-  include Timestamps   # adds created_at/updated_at as instance fields
+  extend Searchable[User]   # adds search as a class method
+  include Timestamps        # adds created_at/updated_at as instance fields
 end
 
 User.search("alice")   # class method — from extend
@@ -186,7 +186,7 @@ Multiple mixins can be extended at once:
 
 ```amethyst
 class User
-  extend Searchable, Auditable
+  extend Searchable[User], Auditable
 end
 ```
 
