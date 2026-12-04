@@ -30,7 +30,8 @@ Indexing a string by position returns a `Char`; slicing with a range returns a
 
 ### Character literals
 
-A single-quoted, single-character literal produces a `Char` (`System.Char`):
+Single quotes are for `Char` (`System.Char`) only. A single-quoted literal holds
+exactly one character, or one escape sequence:
 
 ```amethyst
 'a'    # Char
@@ -39,15 +40,12 @@ A single-quoted, single-character literal produces a `Char` (`System.Char`):
 '\\'   # Char — backslash
 ```
 
-### Single-quoted strings
-
-Two or more characters in single quotes produce a raw `String` — no interpolation,
-and only `\\` and `\'` are recognised as escapes:
-
 ```amethyst
-'No #{interpolation} here'
-'C:\Users\Alice'          # backslash is literal
+'ab'   # compile error — single quotes hold one character; use "ab" for a String
 ```
+
+There are no single-quoted strings. For a string without interpolation or escape
+processing, use a [raw string](#raw-strings) or a `<<~'MSG'` heredoc.
 
 ### Raw strings
 
