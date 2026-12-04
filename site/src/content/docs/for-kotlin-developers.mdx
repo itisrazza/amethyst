@@ -215,6 +215,13 @@ user = User.new("Ada", 36)
 There's no `data class`. A [`struct`](reference/structs.md) gets a constructor generated
 from its fields, but nothing generates `copy`, `equals` or `hashCode` for you.
 
+### Properties from other languages
+
+Kotlin tidies up Java for you: `getValue()` and `setValue(v)` turn into `x.value` and
+`x.value = v`. Amethyst does the same sort of tidying for .NET. A C# property `Value`
+is read as `x.value` and written as `x.value = v`, and `snake_case` names find their
+`PascalCase` members. See [Method and Property Casing](reference/interop.md#method-and-property-casing).
+
 ## `when` becomes `case`
 
 `when` becomes `case`/`when`, and it's still an expression. Matching on a type narrows
