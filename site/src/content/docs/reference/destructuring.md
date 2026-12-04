@@ -85,7 +85,7 @@ class Point
   def initialize(@x: Int, @y: Int)
   end
 
-  def deconstruct(): Array[Int]
+  def deconstruct: Array[Int]
     [@x, @y]
   end
 

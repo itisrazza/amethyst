@@ -96,7 +96,7 @@ end
 
 ```amethyst
 protocol Hashable
-  def hash(): Int
+  def hash: Int
 end
 
 protocol HashableComparable[T]

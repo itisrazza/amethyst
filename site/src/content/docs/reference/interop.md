@@ -143,8 +143,8 @@ The return type annotation is written as the unwrapped type. The compiler wraps 
 
 | Amethyst signature | Compiled IL |
 |---|---|
-| `async def foo(): String` | `async Task<string> Foo()` |
-| `async def foo(): Void` | `async Task Foo()` |
+| `async def foo: String` | `async Task<string> Foo()` |
+| `async def foo: Void` | `async Task Foo()` |
 
 ### Rules
 
@@ -154,7 +154,7 @@ The return type annotation is written as the unwrapped type. The compiler wraps 
 
 ```amethyst
 # Calling a C# async method
-async def load_data(): Array[User]
+async def load_data: Array[User]
   task = http.GetAsync(url)      # Task[Response] — not yet awaited
   response = await task          # unwrap
   await response.Content.ReadAsStringAsync

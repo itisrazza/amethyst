@@ -82,6 +82,6 @@ the pair compiles as `TrySave` and `Save` (see
 [.NET Naming Interop](overview.md#net-naming-interop)):
 
 ```amethyst
-def save(): Bool          # returns false on failure
-def save!(): Void         # raises SaveException on failure
+def save: Bool          # returns false on failure
+def save!: Void         # raises SaveException on failure
 ```

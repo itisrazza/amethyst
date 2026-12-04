@@ -25,7 +25,7 @@ Attributes annotate methods, classes, fields, and properties. They map directly 
 
 ```amethyst
 @[HttpGet("/users")]
-def index(): Array[User]
+def index: Array[User]
 end
 ```
 
@@ -56,7 +56,7 @@ Stack on separate lines:
 ```amethyst
 @[HttpGet]
 @[Route("/users")]
-def index(): Array[User]
+def index: Array[User]
 end
 ```
 
@@ -80,7 +80,7 @@ end
 
 # Used without the Attribute suffix:
 @[Route("/users", method: :post)]
-def create(): User
+def create: User
 end
 ```
 

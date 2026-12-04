@@ -156,7 +156,7 @@ and `setter` declarations.
 ### Inline (applies to the immediately following declaration only)
 
 ```amethyst
-private def secret(): Void
+private def secret: Void
 end
 
 protected property name: String
@@ -173,12 +173,12 @@ class Foo
   private
 
   property password: String   # private
-  def secret(): Void          # private
+  def secret: Void          # private
   end
 
   public
 
-  def public_again(): Void    # public
+  def public_again: Void    # public
   end
 end
 ```
@@ -228,7 +228,7 @@ class Stack[T]
   def push(item: T): Void
   end
 
-  def pop(): T
+  def pop: T
   end
 end
 ```
