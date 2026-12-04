@@ -112,6 +112,8 @@ static int RunBuild(string[] args)
     if (!result.Success)
         return 1;
 
+    CopyRuntimeLibraries(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+
     // Write .runtimeconfig.json so `dotnet` can execute the output
     var runtimeConfigPath = Path.ChangeExtension(outputPath, ".runtimeconfig.json");
     File.WriteAllText(runtimeConfigPath, """
@@ -169,6 +171,8 @@ static int RunRun(string[] args)
         if (!result.Success)
             return 1;
 
+        CopyRuntimeLibraries(tempDir);
+
         // Write runtimeconfig.json
         var runtimeConfigPath = Path.ChangeExtension(tempDll, ".runtimeconfig.json");
         File.WriteAllText(runtimeConfigPath, """
@@ -225,4 +229,15 @@ static void PrintUsage()
     Console.WriteLine("  am check <file.am>              Lex, parse and type-check without emitting");
     Console.WriteLine("  am build <file.am> [-o out.dll] Compile to a .NET executable");
     Console.WriteLine("  am run   <file.am>              Compile and immediately run");
+}
+
+/// Copies the Amethyst runtime libraries a compiled program references next to it.
+static void CopyRuntimeLibraries(string dir)
+{
+    foreach (var asm in new[] { typeof(Amethyst.Runtime.Symbol).Assembly, typeof(Amethyst.Kernel).Assembly })
+    {
+        var target = Path.Combine(dir, Path.GetFileName(asm.Location));
+        if (!string.Equals(Path.GetFullPath(asm.Location), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+            File.Copy(asm.Location, target, overwrite: true);
+    }
 }

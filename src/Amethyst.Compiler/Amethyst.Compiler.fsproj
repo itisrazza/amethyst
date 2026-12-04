@@ -3,7 +3,7 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
-    <Nullable>enable</Nullable>
+    <Nullable>disable</Nullable>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,19 +20,21 @@
     <Compile Include="Parser/Parser.fs" />
     <!-- Type checker -->
     <Compile Include="TypeChecker/Types.fs" />
-    <Compile Include="TypeChecker/SymbolTable.fs" />
+    <Compile Include="Emitter/NameMangler.fs" />
+    <Compile Include="TypeChecker/NetInterop.fs" />
+    <Compile Include="TypeChecker/TypeOps.fs" />
+    <Compile Include="TypeChecker/Bound.fs" />
     <Compile Include="TypeChecker/TypeError.fs" />
     <Compile Include="TypeChecker/TypeChecker.fs" />
     <!-- Emitter -->
-    <Compile Include="Emitter/NameMangler.fs" />
     <Compile Include="Emitter/EmitError.fs" />
     <Compile Include="Emitter/IlEmitter.fs" />
-    <!-- Pipeline -->
     <Compile Include="Pipeline.fs" />
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Amethyst.Runtime\Amethyst.Runtime.csproj" />
+    <ProjectReference Include="..\Amethyst.Core\Amethyst.Core.csproj" />
   </ItemGroup>
 
   <ItemGroup>

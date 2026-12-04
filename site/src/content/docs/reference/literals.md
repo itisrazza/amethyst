@@ -310,7 +310,9 @@ array[^1]       # last element  — System.Index
 array[1..^1]    # all but first and last — Range
 ```
 
-`^n` compiles to `System.Index.FromEnd(n)`.
+`^n` compiles to `System.Index.FromEnd(n)`. A range with a `^` bound compiles to a
+`System.Range` and follows its rules: the end is exclusive whether it is written with
+`..` or `...`, so `array[1..^1]` leaves out the last element.
 
 ### Open Questions [TBD]
 
