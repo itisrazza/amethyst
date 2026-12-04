@@ -140,7 +140,10 @@ valid syntax — the `?` suffix on a subscript call is a compile error.
 
 ---
 
-## Module Hooks
+## Module Hooks *(deferred)*
+
+Deferred along with [Compile-Time Attribute Macros](attribute-macros.md), since both
+need a model for running Amethyst code at compile time. The intent:
 
 Mixins can define `self.included` and `self.extended` callbacks that run when the
 mixin is included or extended:
