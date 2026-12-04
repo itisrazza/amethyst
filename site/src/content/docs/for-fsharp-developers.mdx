@@ -1,0 +1,253 @@
+---
+title: Amethyst for F# developers
+description: What you give up, what you get, and why the compiler is written in F# anyway.
+---
+
+The Amethyst compiler is written in F#. So we know exactly what we're asking you to
+give up, and we're asking anyway.
+
+Both languages run on .NET and can call each other, and both have type inference and
+blocks of code you can pass around. Beyond that, they come from opposite ends of the
+family: F# descends from ML, and Amethyst descends from Ruby. Expect more `end`, fewer
+pipes, and a compiler that will happily let you reassign a variable.
+
+## Hello, world
+
+<div class="compare">
+
+```fsharp title="F#"
+printfn "Hello, world!"
+```
+
+```amethyst title="Amethyst"
+def main: Void
+  puts "Hello, world!"
+end
+```
+
+</div>
+
+## Functions are methods
+
+Functions become `def` methods. Arguments go in parentheses with commas, and nothing is
+curried.
+
+<div class="compare">
+
+```fsharp title="F#"
+let add x y = x + y
+let add5 = add 5
+
+let greet (name: string) =
+    $"Hello, {name}!"
+```
+
+```amethyst title="Amethyst"
+def add(x: Int, y: Int): Int
+  x + y
+end
+
+add5 = ->(y: Int) { add(5, y) }
+
+def greet(name: String): String
+  "Hello, #{name}!"
+end
+```
+
+</div>
+
+Partial application is spelled `->`.
+
+## Type inference, but less of it
+
+F# infers types across whole functions. Amethyst infers less: local variables, generic
+arguments from constructors, and the return types of private methods. Public methods
+spell out their return type. Leave it out and the method returns `nil`, whatever its
+last expression is. See [Return Type Rules by Visibility](reference/methods.md#return-type-rules-by-visibility).
+
+You can still leave out a parameter's type. The compiler then works out what the
+argument must provide from how the method uses it, and checks each call site against
+that. See [Structural Typing](reference/types.md#structural-typing).
+
+| F# | Amethyst |
+|---|---|
+| `int`, `int64`, `float` | `Int`, `Long`, `Float` |
+| `'T` | `T`, declared in brackets: `def identity[T](x: T): T` |
+| `ResizeArray<'T>`, `Dictionary<'K, 'V>` | `Array[T]`, `Hash[K, V]` |
+| `unit` | `Void` or `Nil`, both compile to `void` |
+
+## Mutable by default
+
+F# makes you ask for `let mutable`. In Amethyst, assignment declares a variable, and
+assigning again changes it. Names in `ALL_CAPS` are constants. Everything else is
+mutable, so the compiler won't stop you reassigning things. Your code review might.
+
+<div class="compare">
+
+```fsharp title="F#"
+let name = "Ada"
+let mutable count = 0
+count <- count + 1
+```
+
+```amethyst title="Amethyst"
+name = "Ada"
+count = 0
+count += 1
+```
+
+</div>
+
+`[1; 2; 3]` is now `[1, 2, 3]`, and it's a mutable `List<T>`, not an immutable
+linked list.
+
+## Pipelines become method chains
+
+There's no `|>`. Collection functions are methods, from
+[`Enumerable[T]`](api/core/enumerable.md), so a pipeline becomes a chain.
+
+<div class="compare">
+
+```fsharp title="F#"
+let names =
+    users
+    |> List.filter (fun u -> u.IsActive)
+    |> List.sortBy (fun u -> u.Name)
+    |> List.map (fun u -> u.Name)
+```
+
+```amethyst title="Amethyst"
+names = users.select(&:active?).sort_by(&:name).map(&:name)
+```
+
+</div>
+
+| F# | Amethyst |
+|---|---|
+| `List.filter` | `select` |
+| `List.map` | `map` |
+| `List.collect` | `flat_map` |
+| `List.fold` | `reduce` |
+| `List.exists` / `List.forall` | `any?` / `all?` |
+| `List.tryHead` | `first` (returns `T?`) |
+
+`select` filters, and `map` projects. The SQL part of your brain will object.
+
+## `Option` becomes `T?`
+
+There's no `Option`. A value that might be missing has a nullable type, `T?`, and a
+nil check narrows it to `T`. `&.` takes the place of `Option.bind` and `Option.map`.
+
+<div class="compare">
+
+```fsharp title="F#"
+let city =
+    findUser id
+    |> Option.bind (fun u -> u.Address)
+    |> Option.map (fun a -> a.City)
+```
+
+```amethyst title="Amethyst"
+city = find_user(id)&.address&.city
+```
+
+</div>
+
+There's no `Result` either. Errors are .NET exceptions, raised with `raise` and caught
+with `rescue`. See [Error Handling](reference/error-handling.md).
+
+## Discriminated unions
+
+This is the one you'll miss. Amethyst's [complex enums](reference/enums.md#complex-enums)
+look like unions, but they're Java-style enums: each case is a single instance, and
+every case has the same fields. For cases that carry different data, use a base class
+with a subclass per case, then match on the type.
+
+<div class="compare">
+
+```fsharp title="F#"
+type Shape =
+    | Circle of radius: float
+    | Rectangle of width: float * height: float
+
+let area shape =
+    match shape with
+    | Circle r -> Math.PI * r * r
+    | Rectangle (w, h) -> w * h
+```
+
+```amethyst title="Amethyst"
+class Shape
+end
+
+class Circle < Shape
+  getter radius: Float
+  # ...
+end
+
+class Rectangle < Shape
+  getter width: Float
+  getter height: Float
+  # ...
+end
+
+def area(shape: Shape): Float
+  case shape
+  when Circle    then Math::PI * shape.radius ** 2
+  when Rectangle then shape.width * shape.height
+  else 0.0
+  end
+end
+```
+
+</div>
+
+Matching on a type narrows the value inside the branch, but `when` can't destructure
+it, and the compiler doesn't check that you've covered every case. That's what the
+`else` is for. [Pattern matching](reference/control-flow.md#case--when) is planned for a
+future revision. Until then, F# wins this one outright.
+
+## Computation expressions
+
+`async` and `task` computation expressions become `async` methods. You write the
+unwrapped return type, and the compiler returns a `Task`.
+
+<div class="compare">
+
+```fsharp title="F#"
+let fetch (url: string) = task {
+    let! response = http.GetAsync(url)
+    return! response.Content.ReadAsStringAsync()
+}
+```
+
+```amethyst title="Amethyst"
+async def fetch(url: String): String
+  response = await http.get_async(url)
+  await response.content.read_as_string_async
+end
+```
+
+</div>
+
+For other builders, Amethyst has [receiver blocks](guides/type-safe-builders.md).
+They're less general than computation expressions, but they're how you write a DSL.
+
+## Everything else
+
+| F# | Amethyst |
+|---|---|
+| `open System.Text` | `use System::Text` |
+| `namespace MyApp.Models` | `namespace MyApp::Models` |
+| `module` of functions | Top-level methods, or a [`mixin`](reference/modules.md#mixins) with `extend self` |
+| `interface` | [`protocol`](reference/modules.md#protocols), adopted with `implements` |
+| `[<Serializable>]` | `@[Serializable]` |
+| `fun x -> x * 2` | `{ \|x\| x * 2 }` or `->(x: Int) { x * 2 }` |
+| `(1, "a")`, `fst pair` | `(1, "a")`, `pair.0` |
+| `failwith "oops"` | `raise "oops"` |
+| `try … with` | `begin … rescue … end` |
+| `printfn "%d" count` | `puts count`, or `"#{count}"` for formatting |
+| Significant whitespace | `end`. Indent however you like; the compiler isn't watching |
+| Units of measure | None. Your metres and your feet will have to trust each other |
+| Type providers | None |
+| `.fsproj` | [`project.am`](reference/project-system.md) |
