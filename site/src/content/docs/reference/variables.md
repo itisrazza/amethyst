@@ -82,6 +82,9 @@ DEFAULT_TIMEOUT = 30.0
 APP_NAME = "Amethyst"
 ```
 
+Assigning a namespace or type to a `PascalCase` name declares an alias rather than a
+constant — see [Aliasing](interop.md#aliasing).
+
 Constants must be assigned at declaration. Reassignment is a compile error:
 
 ```amethyst

@@ -26,12 +26,15 @@ dict = Dictionary[String, Int].new
 
 ### Aliasing
 
-Namespaces are pseudo-objects and can be assigned to constants:
+Assigning a namespace or type to a `PascalCase` name declares an alias. Aliases are
+resolved at compile time and are not constants or values:
 
 ```amethyst
-Json = System::Text::Json
+Json  = System::Text::Json
+Names = Array[String]
 
 serializer = Json::JsonSerializer.new
+names      = Names.new
 ```
 
 ---
