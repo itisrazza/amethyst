@@ -36,20 +36,8 @@ _, second, _ = [1, 2, 3]    # only second is bound
 first, _ = some_pair
 ```
 
-## `_` as Last Result
-
-Outside of a destructuring target, `_` holds the result of the last evaluated
-expression. This is useful in REPL sessions and scripts:
-
-```amethyst
-1 + 2          # => 3
-_ * 4          # => 12
-
-users.select(&:active?)
-_.map(&:name)  # chains off the last result
-```
-
-The two meanings are unambiguous by position — assignment target vs expression.
+`_` is only ever a discard. It cannot be read, so using `_` as an expression is a
+compile error.
 
 ## Type Annotations
 
@@ -85,7 +73,12 @@ var a, b = new_values   # both a and b shadow any existing a, b
 ## Custom Deconstruct
 
 Any class can support destructuring by defining `deconstruct` (array-style) and/or
-`deconstruct_keys` (hash-style). These compile to .NET's `Deconstruct` convention:
+`deconstruct_keys` (hash-style).
+
+.NET's `Deconstruct` convention uses `out` parameters, so `deconstruct` does not map
+to it directly. Instead, the compiler emits a `Deconstruct` shim alongside it, which
+lets C# deconstruct the object too. `deconstruct_keys` has no .NET counterpart and is
+only usable from Amethyst:
 
 ```amethyst
 class Point
