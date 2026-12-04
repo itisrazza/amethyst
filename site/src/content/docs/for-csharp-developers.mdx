@@ -7,8 +7,9 @@ You already know the hard part. Amethyst runs on the CLR, uses the .NET class li
 and ships through NuGet. Its types are your types: an Amethyst `class` is a .NET class,
 `String` is `System.String`, and an `async` method returns a `Task<T>`.
 
-What changes is the syntax (fewer braces, more `end`) and a few defaults. This page
-puts C# and Amethyst side by side.
+What changes is the syntax (fewer braces, more `end`) and a few defaults. Semicolons
+are optional, and `end` settles the Allman versus K&R debate by making everyone equally
+unhappy. This page puts C# and Amethyst side by side.
 
 ## Hello, world
 
@@ -31,6 +32,8 @@ end
 ```
 
 </div>
+
+No class to put it in. You may feel a phantom urge to type `static`. It passes.
 
 ## Variables and constants
 
@@ -287,9 +290,42 @@ end
 
 </div>
 
+## Type-safe builders
+
+C# builds complex objects with fluent builders: methods that return `this`, chained
+until someone calls `Build()`. Amethyst uses blocks whose `self` is the builder, so a
+builder reads like a little language and is still checked by the compiler.
+
+<div class="compare">
+
+```csharp title="C#"
+var page = new HtmlBuilder()
+    .H1("Shopping list")
+    .Ul(ul => ul
+        .Li("Eggs")
+        .Li("Milk"))
+    .Build();
+```
+
+```amethyst title="Amethyst"
+page = html do
+  h1 "Shopping list"
+  ul do
+    li "Eggs"
+    li "Milk"
+  end
+end
+```
+
+</div>
+
+No `return this`, no lambda parameter to thread through, no `Build()` to forget. See
+[Type-safe builders](guides/type-safe-builders.md) to write your own.
+
 ## Exceptions
 
-The same .NET exceptions, with Ruby's keywords.
+The same .NET exceptions, with Ruby's keywords. `rescue` sounds more heroic than
+`catch` anyway.
 
 <div class="compare">
 
@@ -351,7 +387,8 @@ area = case shape
 
 ## Async
 
-The return type is written unwrapped; the compiler adds the `Task`.
+The return type is written unwrapped; the compiler adds the `Task`. You may never type
+`Task<IReadOnlyDictionary<string, List<int>>>` again. Not here, anyway.
 
 <div class="compare">
 

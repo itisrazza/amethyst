@@ -7,7 +7,8 @@ Amethyst looks like Ruby on purpose: `def`/`end`, blocks, symbols, string
 interpolation, `?` and `!` methods, postfix `if`. Most of your instincts carry over.
 
 The differences come from one decision: the compiler knows the type of everything
-before your program runs. In exchange for writing some types down, you get errors at
+before your program runs. Matz wanted programmers to be happy. We'd like them to be
+happy _and_ to know what type `x` is. In exchange for writing some types down, you get errors at
 compile time, the speed of compiled .NET code, and the entire .NET ecosystem.
 
 ## Hello, world
@@ -31,7 +32,8 @@ end
 ## Types on methods, inference everywhere else
 
 Method parameters and public return types are annotated. Local variables are inferred,
-as are the return types of private methods.
+as are the return types of private methods. Writing types is like flossing: mildly
+tedious, and you'll be glad you did.
 
 <div class="compare">
 
@@ -180,6 +182,36 @@ end
 
 </div>
 
+## DSLs without `instance_eval`
+
+Ruby DSLs usually run their block with `instance_eval`, so `self` changes at runtime
+and nobody knows what's callable until it's called. In Amethyst, the method declares
+the receiver's type with `with`, and the compiler checks every call in the block.
+
+<div class="compare">
+
+```ruby title="Ruby"
+def html(&block)
+  builder = HtmlBuilder.new
+  builder.instance_eval(&block)
+  builder.to_s
+end
+```
+
+```amethyst title="Amethyst"
+def html(&block: () -> Void with HtmlBuilder): String
+  builder = HtmlBuilder.new
+  yield builder
+  builder.to_s
+end
+```
+
+</div>
+
+Callers write exactly the same DSL. The only difference is that typos fail the build
+instead of raising `NoMethodError` from somewhere deep inside a gem. See
+[Type-safe builders](guides/type-safe-builders.md).
+
 ## Modules, split three ways
 
 A Ruby `module` does several jobs. Amethyst gives each job its own keyword.
@@ -199,7 +231,7 @@ a compile-time counterpart instead.
 | Ruby | Amethyst |
 |---|---|
 | `attr_accessor` | `property`, `getter`, `setter` |
-| Monkey patching | `extension class` |
+| Monkey patching | `extension class`. The monkeys are still welcome; they just have to stay in their own file |
 | `method_missing` | Opt in with `include DynamicMessages` |
 | `respond_to?` | `responds_to?` (`respond_to?` also works), usually answered at compile time |
 | `send` | `send`, which returns `Any?` |
@@ -216,6 +248,6 @@ See [Metaprogramming](reference/metaprogramming.md) for the details.
 | `StandardError`, `RuntimeError` | .NET exceptions ending in `Exception`. `raise "oops"` raises a `RuntimeException` |
 | `begin`/`rescue`/`else`/`ensure`/`retry` | Unchanged |
 | `Gemfile` | [`project.am`](reference/project-system.md), managed with `am add` |
-| Gems | Any NuGet package |
+| Gems | Any NuGet package. That's a lot of gems |
 | `require "json"` | `use System::Text::Json` |
 | `CONSTANT = 1` | `ALL_CAPS = 1`; constants are names in all caps |

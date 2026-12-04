@@ -34,7 +34,8 @@ alias am='dotnet run --no-build --project ~/amethyst/src/Amethyst.Compiler.Cli -
 
 ## Hello, world
 
-Programs start at a top-level `main` method. Create `hello.am`:
+Tradition demands it, and who are we to argue with tradition. Programs start at a
+top-level `main` method. Create `hello.am`:
 
 ```amethyst title="hello.am"
 def main: Void
@@ -88,7 +89,8 @@ Hi, Ada!
 
 ## Check without running
 
-`am check` lexes, parses and type-checks a file without compiling it:
+`am check` lexes, parses and type-checks a file without compiling it. It's a
+pessimist, so that production can be an optimist:
 
 ```amethyst title="oops.am"
 def main: Void
@@ -124,11 +126,17 @@ am build hello.am -o app.dll # or choose the output path
 dotnet hello.dll
 ```
 
+Congratulations: you've written .NET without opening Visual Studio. Treat yourself.
+
 ## Next steps
 
 - Read the [language overview](reference/overview.md) for the design goals and ethos.
 - Coming from another language? Read [Amethyst for C# developers](for-csharp-developers.mdx)
   or [Amethyst for Ruby developers](for-ruby-developers.mdx).
+- [Type-safe builders](guides/type-safe-builders.md) shows how to write Ruby-style DSLs
+  the compiler can check.
+- [Amethyst on the Rocks](rocks/index.md) is the web framework, if you're feeling
+  thirsty.
 - [Types](reference/types.md), [Methods](reference/methods.md) and
   [Blocks and Closures](reference/closures.md) cover the everyday parts of the language.
 - The [API reference](api/index.md) documents the libraries every Amethyst program can use.

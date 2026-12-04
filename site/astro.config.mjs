@@ -32,6 +32,7 @@ export default defineConfig({
 			plugins: [starlightLinksValidator()],
 			sidebar: [
 				{ label: 'Start here', items: ['getting-started', 'for-csharp-developers', 'for-ruby-developers'] },
+				{ label: 'Guides', items: [{ autogenerate: { directory: 'guides' } }] },
 				{ label: 'Language reference', items: [{ autogenerate: { directory: 'reference' } }] },
 				{
 					label: 'API reference',
@@ -42,6 +43,7 @@ export default defineConfig({
 						{ label: 'Amethyst.Test', items: [{ autogenerate: { directory: 'api/test' } }] },
 					],
 				},
+				{ label: 'Amethyst on the Rocks', items: [{ autogenerate: { directory: 'rocks' } }] },
 			],
 		}),
 	],
