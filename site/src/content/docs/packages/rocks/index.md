@@ -115,7 +115,7 @@ apology.
 
 ## Configuration
 
-Configuration is plain Amethyst, using a [receiver block](../reference/closures.md#receiver-blocks):
+Configuration is plain Amethyst, using a [receiver block](../../reference/closures.md#receiver-blocks):
 
 ```amethyst title="config/database.am"
 Rocks.configure do

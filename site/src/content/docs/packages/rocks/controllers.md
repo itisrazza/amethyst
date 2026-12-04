@@ -92,7 +92,7 @@ lets it carry on. It's a bouncer with a very clear policy.
 
 ## Async actions
 
-Actions can be [`async`](../reference/interop.md#async--await). Rocks awaits them for
+Actions can be [`async`](../../reference/interop.md#async--await). Rocks awaits them for
 you:
 
 ```amethyst

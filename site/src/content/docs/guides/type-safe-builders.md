@@ -175,9 +175,9 @@ Once you know the pattern, you'll see it all over this site:
 
 | DSL | Receiver |
 |---|---|
-| [Routes](../rocks/routing.md) in `config/routes.am` | `Veins::Router` |
-| [Migrations](../rocks/models.md#migrations): `create_table :posts do … end` | `Strata::TableBuilder` |
-| [Configuration](../rocks/index.md#configuration) in `config/database.am` | `Rocks::Configuration` |
+| [Routes](../packages/rocks/routing.md) in `config/routes.am` | `Veins::Router` |
+| [Migrations](../packages/rocks/models.md#migrations): `create_table :posts do … end` | `Strata::TableBuilder` |
+| [Configuration](../packages/rocks/index.md#configuration) in `config/database.am` | `Rocks::Configuration` |
 | [Project files](../reference/project-system.md): `project :my_app do … end` | The project configuration |
 
 ## Tips

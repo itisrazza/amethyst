@@ -137,7 +137,7 @@ Congratulations: you've written .NET without opening Visual Studio. Treat yourse
   [Crystal](for-crystal-developers.mdx) developers.
 - [Type-safe builders](guides/type-safe-builders.md) shows how to write Ruby-style DSLs
   the compiler can check.
-- [Amethyst on the Rocks](rocks/index.md) is the web framework, if you're feeling
+- [Amethyst on the Rocks](packages/rocks/index.md) is the web framework, if you're feeling
   thirsty.
 - [Types](reference/types.md), [Methods](reference/methods.md) and
   [Blocks and Closures](reference/closures.md) cover the everyday parts of the language.

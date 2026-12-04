@@ -65,7 +65,7 @@ Post.find!(42)      # Post, or raises RecordNotFoundException
 
 :::note[About `find` and `find!`]
 Both compile to `Find` in .NET, which the language spec
-[doesn't allow](../reference/overview.md#net-naming-interop) without an `@[Alias]`. So
+[doesn't allow](../../reference/overview.md#net-naming-interop) without an `@[Alias]`. So
 `find!` is declared as `@[Alias("FindOrRaise")]`. Even frameworks have to follow the
 rules. Especially frameworks.
 :::
@@ -127,6 +127,6 @@ rocks db migrate    # apply pending migrations
 rocks db rollback   # undo the last one
 ```
 
-`create_table`'s block is a [receiver block](../reference/closures.md#receiver-blocks)
+`create_table`'s block is a [receiver block](../../reference/closures.md#receiver-blocks)
 whose `self` is a `Strata::TableBuilder`, so column types are methods and misspelling
 `string` is a compile error.
