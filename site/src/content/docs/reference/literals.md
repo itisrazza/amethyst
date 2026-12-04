@@ -232,13 +232,12 @@ Numeric literals take C#'s type suffixes, case-insensitively:
 | `u` | `UInt` | `42u` |
 | `l` | `Long` | `42L` |
 | `ul`, `lu` | `ULong` | `42UL` |
+| `f` | `Single` | `3.14f` |
 | `d` | `Float` | `3d` |
+| `m` | `Decimal` | `19.99m` |
 
 Suffixes combine with hex, binary, octal and separators (`0xFFu`, `1_000L`). Prefer
 the upper-case `L`, which is harder to mistake for `1`.
-
-`f` (`System.Single`) and `m` (`System.Decimal`) are [TBD]: Amethyst does not yet
-have names for those types.
 
 ---
 

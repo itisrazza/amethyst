@@ -127,16 +127,24 @@ stack = Stack[Int].new   # explicit form — required when no argument provides 
 
 ## Built-in Types
 
+Built-in types are the standard .NET types under Amethyst names. Only `Symbol` and
+`Range` come from the Amethyst runtime.
+
 | Amethyst | .NET |
 |---|---|
+| `Byte` | `System.Byte` |
+| `SByte` | `System.SByte` |
 | `Int` | `System.Int32` |
+| `UInt` | `System.UInt32` |
 | `Long` | `System.Int64` |
+| `ULong` | `System.UInt64` |
+| `Single` | `System.Single` |
 | `Float` | `System.Double` |
+| `Decimal` | `System.Decimal` |
 | `String` | `System.String` |
 | `Char` | `System.Char` |
-
 | `Bool` | `System.Boolean` |
-| `Symbol` | `Amethyst.Symbol` |
+| `Symbol` | `Amethyst.Runtime.Symbol` |
 | `Nil` | `null` |
 | `Void` | `void` |
 | `Never` | `[DoesNotReturn]` / unreachable |
@@ -146,6 +154,8 @@ stack = Stack[Int].new   # explicit form — required when no argument provides 
 | `Tuple[T1, T2, ...]` | `System.ValueTuple<T1, T2, ...>` |
 | `Range` | `Amethyst.Runtime.Range` (see [Range Literals](literals.md#range-literals)) |
 | `Regex` | `System.Text.RegularExpressions.Regex` |
+| `Type` | `System.Type` |
+| `Pointer[T]` | `T*` (see [Pointers](#pointers)) |
 
 ## Numeric Coercions
 
@@ -193,11 +203,16 @@ n = i.to_float  # 3.0
 Conversion methods available on all numeric types: `to_int`, `to_long`, `to_float`,
 `to_byte`.
 
-### Unsigned Types
+### Other Numeric Types
 
-`UByte`, `UInt`, and `ULong` follow the same widening rules within the unsigned
-hierarchy and widen to `Float`. Mixing signed and unsigned types requires an
-explicit conversion, consistent with C#.
+`SByte`, `UInt`, `ULong`, `Single` and `Decimal` follow C#'s implicit numeric
+conversions exactly. In particular:
+
+- Mixing signed and unsigned types requires an explicit conversion, except where a
+  wider type holds every value (`UInt + Long` is `Long`)
+- Every integer type widens to `Single`, `Float` and `Decimal`; `Single` widens to
+  `Float`
+- `Decimal` never mixes implicitly with `Single` or `Float`
 
 ## Nil, Void, and Never
 

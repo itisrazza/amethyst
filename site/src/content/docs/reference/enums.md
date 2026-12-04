@@ -60,8 +60,7 @@ enum SmallIndex: Byte
 end
 ```
 
-Supported underlying types: `Byte`, `Int`, `Long` and their unsigned variants
-(`UByte`, `UInt`, `ULong`).
+Supported underlying types: `Byte`, `SByte`, `Int`, `UInt`, `Long` and `ULong`.
 
 ### Flags Enums
 
