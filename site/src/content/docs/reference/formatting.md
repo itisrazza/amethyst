@@ -55,7 +55,7 @@ create(
 - Zero-parameter methods: written **without parentheses** (`def foo: ReturnType`).
 - Parameters: no space before `:` in positional params (`name: String`); space after `:`.
 - Keyword parameters: `name:: String` — no space before `::`, space after.
-- Return type annotation: `am fmt` does not add or remove it. Omitting it on a public method implies `Void`; omitting it on a private method triggers return-type inference.
+- Return type annotation: `am fmt` does not add or remove it. Omitting it on a non-private method implies `Nil`; omitting it on a private method triggers return-type inference.
 - Parameter lists that would exceed the 100-character soft limit are broken to one parameter per line (same rule as call sites).
 
 ## Operators and spacing

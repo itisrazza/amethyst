@@ -156,7 +156,7 @@ Do not re-open these without explicit user direction.
 - `?` methods must return `Bool`; compile to `IsName`
 - `!` methods compile to `Name` (strip `!`); collision with non-`!` variant is a compile error
 - Last expression is implicit return value
-- Public/protected/internal methods: omitting return type implies `Void` (no warning/error)
+- Public/protected/internal methods: omitting return type implies `Nil` (no warning/error); return types are never inferred
 - Private methods: return type inferred from last expression; error if type is not concrete (AM3006)
 - `super` is a parent object reference — call methods on it explicitly
 

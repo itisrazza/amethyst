@@ -12,7 +12,9 @@ def method_name(params): ReturnType
 end
 ```
 
-Return type is inferred when omitted. Annotating it enforces a specific API/ABI.
+When the return type is omitted, private methods infer it and all other methods return
+`Nil` (see [Return Type Rules by Visibility](#return-type-rules-by-visibility)).
+Annotating it enforces a specific API/ABI.
 
 ## Implicit Return
 
@@ -34,12 +36,12 @@ An empty method body implicitly returns `nil`.
 
 ### Return Type Rules by Visibility
 
-**Public, protected, and internal methods** — omitting the return type annotation
-implicitly declares `Void`. This is idiomatic for methods that exist for side
-effects:
+**Public, protected, and internal methods** — the return type is never inferred.
+Omitting the annotation declares `Nil`: the method returns `nil` whatever its last
+expression is. This is idiomatic for methods that exist for side effects:
 
 ```amethyst
-def log(message: String)   # return type is Void — no annotation needed
+def log(message: String)   # return type is Nil — no annotation needed
   puts message
 end
 
@@ -48,7 +50,8 @@ def greet(name: String): String  # explicit annotation when returning a value
 end
 ```
 
-Adding an explicit `: Void` is valid but redundant; `am fmt` leaves it as written.
+Adding an explicit `: Nil` is valid but redundant; `am fmt` leaves it as written.
+Annotate `: Void` when the method should produce no value at all.
 
 **Private methods** — the return type is inferred from the last evaluated expression.
 If the last expression does not resolve to a concrete type (i.e. its type is
