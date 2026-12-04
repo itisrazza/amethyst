@@ -90,6 +90,11 @@ The compiler enforces that attribute classes:
 - Only use types that are valid as .NET attribute arguments (primitives, `String`,
   `Symbol`, `Type`, and arrays of these)
 
+.NET attributes cannot take a `Symbol` argument, so `Symbol` parameters and
+properties on attribute classes compile to `String`. A symbol passed to an attribute
+is stored as its name (`:post` → `"post"`), and Amethyst code reading the property
+gets a `Symbol` back. C# sees a `string`.
+
 ---
 
 ## .NET Interop
