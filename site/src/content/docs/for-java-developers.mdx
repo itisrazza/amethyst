@@ -1,5 +1,348 @@
 ---
 title: Amethyst for Java developers
+description: Enums you already know, getters you'll never write again, and no checked exceptions.
 ---
 
-Draft.
+Let's start with something familiar. Amethyst's complex enums are Java enums: a fixed
+set of instances, each built by a constructor, with fields and methods. The spec even
+uses the planets example. You know the one.
+
+After that, things get less familiar. Amethyst runs on .NET rather than the JVM, ends
+blocks with `end`, and doesn't make you write a getter for anything. There are no checked
+exceptions either. We're sorry for your loss.
+
+## Hello, world
+
+<div class="compare">
+
+```java title="Java"
+public class Main {
+    public static void main(String[] args) {
+        System.out.println("Hello, world!");
+    }
+}
+```
+
+```amethyst title="Amethyst"
+def main: Void
+  puts "Hello, world!"
+end
+```
+
+</div>
+
+Java 25 finally lets you leave the class out too. Welcome to the club.
+
+## Enums
+
+Each case of a [complex enum](reference/enums.md#complex-enums) is a single instance,
+created at startup with the arguments you give it, just like a Java enum constant.
+
+<div class="compare">
+
+```java title="Java"
+enum Planet {
+    MERCURY(3.303e+23, 2.4397e6),
+    VENUS(4.869e+24, 6.0518e6),
+    EARTH(5.976e+24, 6.37814e6);
+
+    private final double mass;
+    private final double radius;
+
+    Planet(double mass, double radius) {
+        this.mass = mass;
+        this.radius = radius;
+    }
+
+    double surfaceGravity() {
+        return 6.67300E-11 * mass / (radius * radius);
+    }
+}
+
+Planet.EARTH.surfaceGravity();
+```
+
+```amethyst title="Amethyst"
+enum Planet
+  Mercury(3.303e+23, 2.4397e6)
+  Venus(4.869e+24, 6.0518e6)
+  Earth(5.976e+24, 6.37814e6)
+
+  getter mass: Float
+  getter radius: Float
+
+  def initialize(@mass: Float, @radius: Float)
+  end
+
+  def surface_gravity: Float
+    6.67300e-11 * @mass / (@radius ** 2)
+  end
+end
+
+Planet.earth.surface_gravity
+```
+
+</div>
+
+Cases are declared in `PascalCase` and used in `snake_case`. Enums without data are
+plain .NET enums, and both kinds work in `case`/`when` with a `.earth` shorthand. See
+[Enums](reference/enums.md).
+
+## Classes, without the getters
+
+`property` declares a field with a getter and a setter, and `getter` declares one with
+only a getter. You don't write either method. C# callers see ordinary .NET properties.
+
+<div class="compare">
+
+```java title="Java"
+public class User {
+    private String name;
+    private final int age;
+
+    public User(String name, int age) {
+        this.name = name;
+        this.age = age;
+    }
+
+    public String getName() { return name; }
+    public void setName(String name) { this.name = name; }
+    public int getAge() { return age; }
+
+    public static User guest() {
+        return new User("Guest", 0);
+    }
+}
+
+User user = new User("Ada", 36);
+```
+
+```amethyst title="Amethyst"
+class User
+  property name: String
+  getter age: Int
+
+  def initialize(name: String, age: Int)
+    @name = name
+    @age = age
+  end
+
+  def self.guest: User
+    User.new("Guest", 0)
+  end
+end
+
+user = User.new("Ada", 36)
+```
+
+</div>
+
+`extends` becomes `<`, `abstract class` is spelled the same, and so is `implements`.
+There's no `record`. A [`struct`](reference/structs.md) gets a constructor generated
+from its fields, but nothing generates `equals` or `hashCode` for you.
+
+## Variables
+
+Assignment declares a variable with its type inferred, like Java's `var`. Names in
+`ALL_CAPS` are constants, standing in for `static final`.
+
+<div class="compare">
+
+```java title="Java"
+var name = "Ada";
+int count = 0;
+static final int MAX_RETRIES = 3; // in a class
+```
+
+```amethyst title="Amethyst"
+name = "Ada"
+count: Int = 0
+MAX_RETRIES = 3
+```
+
+</div>
+
+:::caution[`var` is not what you think]
+Amethyst has a `var` keyword, but it introduces a new binding that _shadows_ an existing
+variable. Plain assignment is how you declare one. See
+[Shadowing with `var`](reference/variables.md#shadowing-with-var).
+:::
+
+## No checked exceptions
+
+There's no `throws` clause, and the compiler never makes you catch anything. Exceptions
+are .NET exceptions, raised with `raise` and caught with `rescue`. Whether that's
+freedom or negligence is between you and your tests.
+
+<div class="compare">
+
+```java title="Java"
+try {
+    parse(path);
+} catch (FileNotFoundException e) {
+    log(e.getMessage());
+} finally {
+    cleanup();
+}
+```
+
+```amethyst title="Amethyst"
+begin
+  parse(path)
+rescue FileNotFoundException => e
+  log e.message
+ensure
+  cleanup
+end
+```
+
+</div>
+
+There's no try-with-resources. Close things in `ensure`. See
+[Error Handling](reference/error-handling.md).
+
+## Streams
+
+Collection methods come from [`Enumerable[T]`](api/core/enumerable.md) and work on any
+collection directly. There's no `.stream()` at the start and no `.toList()` at the end.
+
+<div class="compare">
+
+```java title="Java"
+List<String> names = users.stream()
+    .filter(User::isActive)
+    .sorted(Comparator.comparing(User::getName))
+    .map(User::getName)
+    .toList();
+```
+
+```amethyst title="Amethyst"
+names = users.select(&:active?).sort_by(&:name).map(&:name)
+```
+
+</div>
+
+| Streams | Amethyst |
+|---|---|
+| `filter` | `select` (or `reject` for the opposite) |
+| `map` | `map` |
+| `flatMap` | `flat_map` |
+| `reduce` | `reduce` |
+| `sorted(Comparator.comparing(…))` | `sort_by` |
+| `Collectors.groupingBy` | `group_by` |
+| `anyMatch` / `allMatch` / `noneMatch` | `any?` / `all?` / `none?` |
+| `findFirst` | `first` (returns `T?`) |
+| `limit` / `skip` | `take` / `drop` |
+
+## `Optional` becomes `T?`
+
+Types are non-nullable by default. A value that might be missing has a nullable type,
+`T?`, and a nil check narrows it. `&.` takes the place of a chain of `Optional.map`
+calls.
+
+<div class="compare">
+
+```java title="Java"
+String city = findUser(id)
+    .map(User::getAddress)
+    .map(Address::getCity)
+    .orElse(null);
+```
+
+```amethyst title="Amethyst"
+city = find_user(id)&.address&.city
+```
+
+</div>
+
+With null safety on, which is the default, forgetting a nil check is a compile error
+rather than a `NullPointerException` at runtime.
+
+## Interfaces become protocols
+
+A [`protocol`](reference/modules.md#protocols) is an interface, default methods
+included.
+
+<div class="compare">
+
+```java title="Java"
+interface Shape {
+    double area();
+
+    default String describe() {
+        return "Area: " + area();
+    }
+}
+
+class Square implements Shape { … }
+```
+
+```amethyst title="Amethyst"
+protocol Shape
+  def area: Float
+
+  def describe: String
+    "Area: #{area}"
+  end
+end
+
+class Square
+  implements Shape
+  # ...
+end
+```
+
+</div>
+
+## `switch` becomes `case`
+
+`case`/`when` is an expression. There's no fall-through and no `break`, and matching on
+a type narrows the value in that branch, like a type pattern.
+
+<div class="compare">
+
+```java title="Java"
+double area = switch (shape) {
+    case Circle c -> Math.PI * c.radius() * c.radius();
+    case Rectangle r -> r.width() * r.height();
+    default -> 0.0;
+};
+```
+
+```amethyst title="Amethyst"
+area = case shape
+       when Circle    then Math::PI * shape.radius ** 2
+       when Rectangle then shape.width * shape.height
+       else 0.0
+       end
+```
+
+</div>
+
+## Generics that stay
+
+.NET keeps generic type arguments at runtime, so there's no type erasure. `Array[Int]`
+holds `Int` values directly. There's no `Integer` and no boxing.
+
+| Java | Amethyst |
+|---|---|
+| `List<Integer>` | `Array[Int]`, which is a .NET `List<int>` |
+| `Map<String, Integer>` | `Hash[String, Int]` |
+| `<T extends Comparable<T>>` | `[T < Comparable[T]]` |
+
+## Everything else
+
+| Java | Amethyst |
+|---|---|
+| `package com.example.models;` | `namespace Example::Models` |
+| `import com.example.models.*;` | `use Example::Models` |
+| `static` | `def self.` |
+| `this` / `super.method()` | `self` / `super.method` |
+| `null` | `nil` |
+| `x -> x * 2` | `{ \|x\| x * 2 }`, or `->(x: Int) { x * 2 }` |
+| `User::getName` | `&:name` |
+| `"Hello, " + name` | `"Hello, #{name}"` |
+| `throw new IllegalStateException("oops")` | `raise InvalidOperationException, "oops"` |
+| `@Deprecated` | `@[Obsolete]`, the .NET attribute |
+| Maven and Gradle | [`project.am`](reference/project-system.md) and NuGet |
+| The JVM | .NET |
