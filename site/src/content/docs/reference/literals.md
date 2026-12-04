@@ -179,6 +179,38 @@ Lightweight interned identifiers, backed by `Amethyst.Runtime.Symbol`:
 
 ---
 
+## Array Literals
+
+```amethyst
+[1, 2, 3]          # Array[Int]
+["alice", "bob"]   # Array[String]
+[1, 2.5]           # Array[Float] — Int widened to Float
+```
+
+The element type is the common type of the elements after numeric widening. Elements
+with no common type are a compile error; annotate the target to widen it explicitly:
+
+```amethyst
+[1, "one"]                     # compile error — no common type
+items: Array[Any] = [1, "one"] # ok
+```
+
+---
+
+## Hash Literals
+
+```amethyst
+{ name: "Alice", role: "admin" }   # Hash[Symbol, String] — `key:` makes a symbol key
+{ "alice" => 1, "bob" => 2 }       # Hash[String, Int] — `=>` takes a key of any type
+```
+
+Keys and values are typed by the same common-type rule as array elements.
+
+Directly after a method name, `{` starts a block, as in Ruby. Pass a hash literal in
+parentheses instead: `configure({ debug: true })`.
+
+---
+
 ## Empty Collections
 
 An empty collection literal `[]` requires the type to be inferable from context.
