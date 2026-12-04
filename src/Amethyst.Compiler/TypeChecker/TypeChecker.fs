@@ -25,6 +25,8 @@ type CheckResult = {
     /// Every type declared in the program, including the modules holding top-level code
     Types : UserType list
     EntryPoint : MethodSym option
+    /// Attributes of types, methods, properties and fields (keyed by the symbol)
+    Attributes : Dictionary<obj, AttrData list>
 }
 
 // --- Call candidates ---------------------------------------------------------
@@ -1034,6 +1036,7 @@ type Binder(program: Program, defaultNullSafety: bool) =
               | "class" -> yield "GetType"
               | "length" | "size" -> yield! ["Length"; "Count"]
               | "starts_with" -> yield "StartsWith"
+              | "matches" when name.EndsWith "?" -> yield "IsMatch"
               | _ -> ()
               if name.EndsWith "?" then yield! ["Is" + p; p; "Has" + p; p + "OrDefault"]
               else yield p ]
@@ -1334,7 +1337,14 @@ type Binder(program: Program, defaultNullSafety: bool) =
         match e.T, dst with
         | TNever, _ -> this.Retype e dst
         | TNil, _ ->
-            if isValueType dst then mk BDefault dst sp else mk (BConst null) dst sp
+            let v = if isValueType dst then mk BDefault dst sp else mk (BConst null) dst sp
+            match e.K with
+            | BConst _ | BNop | BDefault -> v
+            | BSeq items when not items.IsEmpty ->
+                // keep what comes before the final nil
+                let front = List.take (items.Length - 1) items
+                mk (BSeq (front @ [this.ConvNode (List.last items) dst])) dst sp
+            | _ -> mk (BSeq [e; v]) dst sp
         | TNullable s, TNullable d ->
             if s = d then this.Retype e dst
             elif isValueType s then
@@ -1755,10 +1765,10 @@ type Binder(program: Program, defaultNullSafety: bool) =
         let mutable s = ctx.Scope
         let mutable result = None
         while result.IsNone && not (isNull s) do
-            if s.IsFuncRoot then
-                match s.Vars.TryGetValue name with
-                | true, l -> result <- Some l
-                | _ -> ()
+            // child scopes hold only `var` declarations
+            match s.Vars.TryGetValue name with
+            | true, l -> result <- Some l
+            | _ -> ()
             s <- s.Parent
         result
 
@@ -1958,17 +1968,20 @@ type Binder(program: Program, defaultNullSafety: bool) =
             | t -> Some (this.Coerce b t)
 
     member this.WrapAsync (ms: MethodSym) (v: BExpr option) (sp: SourceSpan) : BExpr =
-        match ms.ReturnType with
+        this.WrapAsyncAs ms.ReturnType v sp
+
+    /// Wraps a result in a completed task of type `retT` (Task or Task[T]).
+    member this.WrapAsyncAs (retT: ResolvedType) (v: BExpr option) (sp: SourceSpan) : BExpr =
+        match retT with
         | TNet (task, [t]) when task = typedefof<Threading.Tasks.Task<_>> ->
             let fromResult = typeof<Threading.Tasks.Task>.GetMethod("FromResult")
             let v = match v with Some v -> this.Coerce v t | None -> mk BDefault t sp
-            mk (BCall (None, MNet (fromResult, net typeof<Threading.Tasks.Task>, [t]), [v], false)) ms.ReturnType sp
+            mk (BCall (None, MNet (fromResult, net typeof<Threading.Tasks.Task>, [t]), [v], false)) retT sp
         | _ ->
             let completed = typeof<Threading.Tasks.Task>.GetProperty("CompletedTask").GetGetMethod()
-            let call = mk (BCall (None, MNet (completed, net typeof<Threading.Tasks.Task>, []), [], false)) ms.ReturnType sp
+            let call = mk (BCall (None, MNet (completed, net typeof<Threading.Tasks.Task>, []), [], false)) retT sp
             match v with
-            | Some v when v.T <> TVoid -> mk (BSeq [v; call]) ms.ReturnType sp
-            | Some v -> mk (BSeq [v; call]) ms.ReturnType sp
+            | Some v -> mk (BSeq [v; call]) retT sp
             | None -> call
 
     member this.BindJump (ctx: Ctx) (e: Expr) : BExpr =
@@ -2216,6 +2229,8 @@ type Binder(program: Program, defaultNullSafety: bool) =
                 let v = this.Bind ctx init (if isError f.Type then None else Some f.Type)
                 if isError f.Type then f.Type <- v.T
                 let set = mk (BSetField (None, FUser (f, []), this.Coerce v f.Type)) TVoid v.Span
+                // binding the initializer may have added the fields it reads: take the body as it is now
+                let bf = cctor.Body :?> BoundFunc
                 let items = match bf.Body.K with BSeq xs -> xs | _ -> []
                 cctor.Body <- box { bf with Body = mk (BSeq (items @ [set])) TVoid bf.Body.Span }
             | None -> ()
@@ -2450,7 +2465,8 @@ type Binder(program: Program, defaultNullSafety: bool) =
                 flags |> Seq.fold (fun acc c ->
                     acc ||| (match c with
                              | 'i' -> Text.RegularExpressions.RegexOptions.IgnoreCase
-                             | 'm' -> Text.RegularExpressions.RegexOptions.Singleline
+                             | 'm' -> Text.RegularExpressions.RegexOptions.Multiline
+                             | 's' -> Text.RegularExpressions.RegexOptions.Singleline
                              | 'x' -> Text.RegularExpressions.RegexOptions.IgnorePatternWhitespace
                              | _ -> Text.RegularExpressions.RegexOptions.None)) Text.RegularExpressions.RegexOptions.None
             let ctor = typeof<Text.RegularExpressions.Regex>.GetConstructor([| typeof<string>; typeof<Text.RegularExpressions.RegexOptions> |])
@@ -2537,7 +2553,10 @@ type Binder(program: Program, defaultNullSafety: bool) =
             let rt = match t with Inferred -> None | t -> Some (this.ResolveType ctx t)
             let v = this.Bind ctx value rt
             let rt = defaultArg rt v.T
-            let l = this.DeclareLocal ctx n rt sp
+            // `var` declares a new variable in the current block, shadowing any outer one
+            let l = LocalSym(n, rt, ctx.Func)
+            ctx.Func.Locals.Add l
+            ctx.Scope.Vars.[n] <- l
             mk (BSetLocal (l, this.Coerce v rt)) rt sp
         | If (c, thenB, elsifs, elseB, sp) ->
             let rec build (c: Expr) (thenB: Expr list) (elsifs: (Expr * Expr list) list) (ctx: Ctx) (exp: ResolvedType option) =
@@ -2587,9 +2606,14 @@ type Binder(program: Program, defaultNullSafety: bool) =
             this.BindLambda ctx targets body hint retT false isAsync true sp
         | BlockPass (bp, sp) -> this.BindBlockPass ctx bp hint true sp
         | Await (inner, sp) ->
-            let mf = this.MethodFunc ctx
-            let isAsync = match mf.Kind with FMethod ms -> ms.IsAsync | _ -> false
-            if not isAsync then this.Error (AwaitOutsideAsync sp)
+            // the nearest async lambda or method; a block belongs to the function around it
+            let rec asyncHere (f: FuncInfo) =
+                if isNull f then false
+                else
+                    match f.Kind with
+                    | FLambda li -> li.IsAsync || (li.IsBlock && asyncHere f.Parent)
+                    | FMethod ms -> not (isNull ms) && ms.IsAsync
+            if not (asyncHere ctx.Func) then this.Error (AwaitOutsideAsync sp)
             let t = this.Bind ctx inner None
             match t.T with
             | TNet (task, [r]) when task = typedefof<Threading.Tasks.Task<_>> -> mk (BAwait t) r sp
@@ -2703,6 +2727,9 @@ type Binder(program: Program, defaultNullSafety: bool) =
         let spec label arg splat isBlock sp = { Label = label; Arg = arg; IsSplat = splat; IsBlock = isBlock; ASpan = sp }
         let fromArg (a: CallArg) =
             match a with
+            // a delegate held in a variable or computed by an expression has its own type: bind it now
+            | PosArg (BlockPass (PassVariable n, sp)) -> spec None (PBound (this.BindLocalRef ctx n None sp)) false true sp
+            | PosArg (BlockPass (PassExpr e, sp)) when not (isLazy e) -> spec None (PBound (this.Bind ctx e None)) false true sp
             | PosArg (BlockPass (bp, sp)) -> spec None (PBlockPass (bp, sp)) false true sp
             | PosArg e -> spec None (if isLazy e then PLazy e else PBound (this.Bind ctx e None)) false false (exprSpan e)
             | KwArg (l, e) -> spec (Some l) (if isLazy e then PLazy e else PBound (this.Bind ctx e None)) false false (exprSpan e)
@@ -3187,6 +3214,20 @@ type Binder(program: Program, defaultNullSafety: bool) =
                     b
             | r -> this.Coerce (this.BindStmts lctx body (Some r) sp) r
         let ret = fi.ReturnType
+        // an async lambda returns a task of its written return type
+        let ret, bodyE =
+            if not isAsync then ret, bodyE
+            else
+                let taskT =
+                    match ret with
+                    | TVoid | TNil -> net typeof<Threading.Tasks.Task>
+                    | TNet (t, [_]) when t = typedefof<Threading.Tasks.Task<_>> -> ret
+                    | TNet (t, []) when t = typeof<Threading.Tasks.Task> -> ret
+                    | r -> TNet (typedefof<Threading.Tasks.Task<_>>, [r])
+                if taskT = ret then ret, bodyE
+                else
+                    fi.ReturnType <- taskT
+                    taskT, this.WrapAsyncAs taskT (Some bodyE) sp
         let bodyE = if prologue.Count = 0 then bodyE else mk (BSeq (List.ofSeq prologue @ [bodyE])) bodyE.T sp
         li.Body <- bodyE
         li.ReturnType <- ret
@@ -3205,11 +3246,11 @@ type Binder(program: Program, defaultNullSafety: bool) =
             | Some t -> this.Coerce v t
             | None -> v
         | PassSymbol n ->
-            this.BindLambda ctx [BindTarget ("$it", Inferred)] [Call (Some (LocalRef ("$it", sp)), n, [], [], None, sp)]
+            this.BindLambda ctx [BindTarget ("it$", Inferred)] [Call (Some (LocalRef ("it$", sp)), n, [], [], None, sp)]
                             expected None false false register sp
         | PassMethod (recvE, n) ->
             let k = match expected with Some (TFunc (ps, _, _)) -> ps.Length | _ -> 1
-            let names = [ for i in 0 .. k - 1 -> "$a" + string i ]
+            let names = [ for i in 0 .. k - 1 -> "a$" + string i ]
             let call = Call (recvE, n, [], names |> List.map (fun x -> PosArg (LocalRef (x, sp))), None, sp)
             this.BindLambda ctx (names |> List.map (fun x -> BindTarget (x, Inferred))) [call] expected None false false register sp
         | PassExpr e ->
@@ -3550,6 +3591,7 @@ type Binder(program: Program, defaultNullSafety: bool) =
             if prologue.Count = 0 then body
             else mk (BSeq (List.ofSeq prologue @ [body])) body.T sp
         ms.Body <- box { Func = fi; Body = full }
+        if Environment.GetEnvironmentVariable "AM_DEBUG_BIND" = ms.Name then eprintfn "%A" full
 
     // -----------------------------------------------------------------------
     // Driver
@@ -3598,7 +3640,116 @@ type Binder(program: Program, defaultNullSafety: bool) =
             | Some m -> entryPoint <- Some m
             | None -> ()
         for kv in List.ofSeq staticInits do kv.Key.Methods.Add kv.Value
-        { Diagnostics = List.ofSeq diags; Types = List.ofSeq types; EntryPoint = entryPoint }
+        let attrs = Dictionary<obj, AttrData list>(HashIdentity.Reference)
+        let resolveAll (key: obj) (owner: UserType) (list: Attribute list) =
+            // `@[Property]` is read by the compiler (a method exposed as a property), not emitted
+            let r = list |> List.filter (fun a -> a.Name <> "Property") |> List.choose (this.ResolveAttribute owner)
+            if not r.IsEmpty then attrs.[key] <- r
+        for u in List.ofSeq types do
+            resolveAll u u u.Attributes
+            for m in u.Methods do resolveAll m u m.Attributes
+            for p in u.Properties do resolveAll p u p.Attributes
+            for f in u.Fields do resolveAll f u f.Attributes
+        { Diagnostics = List.ofSeq diags; Types = List.ofSeq types; EntryPoint = entryPoint; Attributes = attrs }
+
+    /// The constant an attribute argument evaluates to.
+    member this.AttrConst (e: BExpr) : obj option =
+        match e.K with
+        | BConst v -> Some v
+        | BSymbol n -> Some (box n)
+        | BTypeOf t -> Some (box t)
+        | BConv (x, _) -> this.AttrConst x
+        | BUnOp ("-", x) ->
+            match this.AttrConst x with
+            | Some (:? int as i) -> Some (box (-i))
+            | Some (:? int64 as i) -> Some (box (-i))
+            | Some (:? double as d) -> Some (box (-d))
+            | _ -> None
+        | _ -> None
+
+    member this.ResolveAttribute (owner: UserType) (a: Attribute) : AttrData option =
+        let ns = owner.Namespace
+        let find (n: string) =
+            match this.FindUserType ns n with
+            | Some u -> Some (TUser (u, []))
+            | None -> this.FindNetType ns n 0 |> Option.map (fun t -> net t)
+        let path = a.Name.Replace("::", ".")
+        let t =
+            let last = a.Name.Split([| "::" |], StringSplitOptions.None) |> Array.last
+            if a.Name.Contains "::" then
+                let parts = a.Name.Split([| "::" |], StringSplitOptions.None) |> List.ofArray
+                let withSuffix = (List.take (parts.Length - 1) parts) @ [last + "Attribute"]
+                match this.Quietly (fun () -> this.ResolvePath ns withSuffix []) with
+                | Some t, _ -> Some t
+                | _ -> fst (this.Quietly (fun () -> this.ResolvePath ns parts []))
+            else
+                match find (last + "Attribute") with
+                | Some t -> Some t
+                | None -> find last
+        ignore path
+        match t with
+        | None ->
+            this.Err a.Span ("Unknown attribute '" + a.Name + "'")
+            None
+        | Some t ->
+            let fi = FuncInfo(FMethod (MethodSym("<attribute>", owner)), null)
+            let ctx = { Func = fi; Method = null; Type = owner; TypeEnv = Map.empty; Scope = Scope(null, fi, true); Loop = None
+                        BreakTarget = None; Receivers = []; IsStatic = true; Namespace = ns; SelfType = TUser (owner, [])
+                        PendingBreak = None }
+            // Named arguments go to the constructor's keyword parameters when it has them, else to properties
+            let attempt (named: (string * Expr) list) =
+                let args = (a.Args |> List.map PosArg) @ (named |> List.map KwArg)
+                match this.Quietly (fun () -> this.NewObject ctx t (this.ArgSpecs ctx args None) [] false a.Span) with
+                | { K = BNew (Some m, bargs) }, false -> Some (m, bargs)
+                | _ -> None
+            let ctorCall, props =
+                match attempt a.NamedArgs with
+                | Some r -> Some r, []
+                | None -> attempt [], a.NamedArgs
+            match ctorCall with
+            | None ->
+                // report the real error
+                this.NewObject ctx t (this.ArgSpecs ctx ((a.Args |> List.map PosArg) @ (a.NamedArgs |> List.map KwArg)) None) [] false a.Span |> ignore
+                None
+            | Some (m, bargs) ->
+                let ptypes =
+                    match m with
+                    | MUser (ms, _, _) -> ms.Params |> List.map (fun p -> p.Type)
+                    | MNet (mb, _, _) -> mb.GetParameters() |> Array.map (fun p -> fromClrClosed p.ParameterType) |> List.ofArray
+                let args =
+                    List.zip ptypes bargs |> List.choose (fun (pt, b) ->
+                        match this.AttrConst b with
+                        | Some v -> Some (pt, v)
+                        | None ->
+                            this.Err a.Span "Attribute arguments must be constants"
+                            None)
+                let named =
+                    props |> List.choose (fun (n, e) ->
+                        let pascal = toPascalCase n
+                        let target =
+                            match t with
+                            | TUser (u, _) ->
+                                u.Properties |> Seq.tryFind (fun p -> p.Name = n) |> Option.map (fun p -> p.ILName, false, p.Type)
+                            | TNet (ty, _) ->
+                                match ty.GetProperty(pascal) with
+                                | null ->
+                                    match ty.GetField(pascal) with
+                                    | null -> None
+                                    | f -> Some (f.Name, true, fromClrClosed f.FieldType)
+                                | p -> Some (p.Name, false, fromClrClosed p.PropertyType)
+                            | _ -> None
+                        match target with
+                        | None ->
+                            this.Err a.Span ("Attribute '" + a.Name + "' has no property '" + n + "'")
+                            None
+                        | Some (il, isField, pt) ->
+                            let b = this.Coerce (this.Bind ctx e (Some pt)) pt
+                            match this.AttrConst b with
+                            | Some v -> Some (il, isField, pt, v)
+                            | None ->
+                                this.Err a.Span "Attribute arguments must be constants"
+                                None)
+                Some { Ctor = m; AttrType = t; Args = args; Named = named }
 
 /// Type-checks a program, producing the bound tree for every method.
 let check (program: Program) (nullSafety: bool) : CheckResult =

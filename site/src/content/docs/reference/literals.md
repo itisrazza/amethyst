@@ -157,6 +157,10 @@ m.start    # start index in original string
 m.end      # end index
 ```
 
+Capture groups are numbered as .NET numbers them: unnamed groups first, left to
+right, then named groups. In `/(?<year>\d+)-(\d+)/`, `m[1]` is the unnamed second
+group and `m[2]` is `year`.
+
 ### Replacement
 
 ```amethyst

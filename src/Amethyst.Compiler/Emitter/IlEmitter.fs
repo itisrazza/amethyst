@@ -92,6 +92,63 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
 
     member this.Imp (t: Type) : TypeReference = md.ImportReference(t)
 
+    // --- attribute classes store symbols as strings ---
+
+    member this.IsAttrClass (u: UserType) : bool =
+        let rec walk (b: ResolvedType option) =
+            match b with
+            | Some (TUser (bu, _)) -> walk bu.BaseType
+            | Some (TNet (t, _)) -> typeof<System.Attribute>.IsAssignableFrom t
+            | _ -> false
+        not (isNull u) && walk u.BaseType
+
+    static member IsSymbolType (t: ResolvedType) =
+        match stripNullable t with
+        | TNet (s, []) -> s = typeof<Amethyst.Runtime.Symbol>
+        | _ -> false
+
+    /// The type a member of `u` has in IL.
+    member this.Repr (u: UserType) (t: ResolvedType) =
+        if Emitter.IsSymbolType t && this.IsAttrClass u then tString else t
+
+    member this.SymbolToName (il: ILProcessor) =
+        il.Emit(OpCodes.Call, md.ImportReference(typeof<Amethyst.Runtime.Symbol>.GetMethod("NameOf")))
+
+    member this.NameToSymbol (il: ILProcessor) =
+        il.Emit(OpCodes.Call, md.ImportReference(typeof<Amethyst.Runtime.Symbol>.GetMethod("FromName")))
+
+    /// Whether parameter `i` of a method of an attribute class holds a symbol as a string.
+    member this.ParamIsSymbolName (ms: MethodSym) (i: int) =
+        this.IsAttrClass ms.Owner && i >= 0 && i < ms.Params.Length && Emitter.IsSymbolType ms.Params.[i].Type
+
+    /// Arguments to a method of an attribute class pass symbols as names.
+    member this.ReprArgs (m: MethodRef) (args: BExpr list) : BExpr list =
+        match m with
+        | MUser (ms, _, _) when this.IsAttrClass ms.Owner ->
+            let nameOf = typeof<Amethyst.Runtime.Symbol>.GetMethod("NameOf")
+            args |> List.mapi (fun i a ->
+                if this.ParamIsSymbolName ms i then
+                    { K = BCall (None, MNet (nameOf, net typeof<Amethyst.Runtime.Symbol>, []), [a], false); T = TNullable tString; Span = a.Span }
+                else a)
+        | _ -> args
+
+    member this.ReturnsSymbolName (m: MethodRef) =
+        match m with
+        | MUser (ms, _, _) -> Emitter.IsSymbolType ms.ReturnType && this.IsAttrClass ms.Owner
+        | _ -> false
+
+    /// The method a parameter local belongs to, and its index, when it holds a symbol as a name.
+    member this.ParamLocalIsSymbolName (l: LocalSym) =
+        l.ParamIndex >= 0 && not (isNull l.Owner) &&
+        match l.Owner.Kind with
+        | FMethod ms -> this.ParamIsSymbolName ms (if ms.IsStatic then l.ParamIndex else l.ParamIndex - 1)
+        | _ -> false
+
+    member this.FieldIsSymbolName (fr: FieldRef) =
+        match fr with
+        | FUser (f, _) -> Emitter.IsSymbolType f.Type && this.IsAttrClass f.Owner
+        | _ -> false
+
     member this.DeclGM (p: GenericParam) : TypeReference =
         match declGps.TryGetValue p with
         | true, g -> g :> TypeReference
@@ -104,7 +161,7 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
     member this.TypeRef (gm: GenericParam -> TypeReference) (t: ResolvedType) : TypeReference =
         let recur = this.TypeRef gm
         match t with
-        | TNet (ty, []) -> this.Imp ty
+        | TNet (ty, []) -> this.Canon (this.Imp ty)
         | TNet (def, args) ->
             let git = GenericInstanceType(this.Imp def)
             for a in args do git.GenericArguments.Add(recur a)
@@ -266,7 +323,7 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
                          elif f.IsStatic then FieldAttributes.Assembly
                          else FieldAttributes.Assembly)
                 let attrs = if f.IsStatic then attrs &&& ~~~FieldAttributes.Private else attrs &&& ~~~FieldAttributes.Private
-                let fd = FieldDefinition(f.ILName, attrs, this.TypeRef this.DeclGM f.Type)
+                let fd = FieldDefinition(f.ILName, attrs, this.TypeRef this.DeclGM (this.Repr u f.Type))
                 td.Fields.Add fd
                 fieldDefs.[f] <- fd
             for ms in u.Methods do
@@ -300,16 +357,16 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
                 methodDefs.[ms] <- mdef
                 this.AddGenericParams mdef ms.GenericParams
                 this.AddConstraints ms.GenericParams
-                let ret = ms.ReturnType
+                let ret = this.Repr u ms.ReturnType
                 mdef.ReturnType <- (match ret with TNil | TVoid | TNever | TError when not ms.ReturnInferred || true -> (if ret = TError then this.Imp typeof<obj> else this.Imp typeof<Void>) | t -> this.TypeRef this.DeclGM t)
                 match ms.ExtensionOf with
                 | Some t when ms.IsStatic -> mdef.Parameters.Add(ParameterDefinition("self", ParameterAttributes.None, this.TypeRef this.DeclGM t))
                 | _ -> ()
                 for p in ms.Params do
-                    let pt = if isError p.Type then tObject else p.Type
+                    let pt = if isError p.Type then tObject else this.Repr u p.Type
                     mdef.Parameters.Add(ParameterDefinition(p.Name, ParameterAttributes.None, this.TypeRef this.DeclGM pt))
             for p in u.Properties do
-                let pd = PropertyDefinition(p.ILName, PropertyAttributes.None, this.TypeRef this.DeclGM p.Type)
+                let pd = PropertyDefinition(p.ILName, PropertyAttributes.None, this.TypeRef this.DeclGM (this.Repr u p.Type))
                 if not (isNull p.Getter) && methodDefs.ContainsKey p.Getter then pd.GetMethod <- methodDefs.[p.Getter]
                 if not (isNull p.Setter) && methodDefs.ContainsKey p.Setter then pd.SetMethod <- methodDefs.[p.Setter]
                 if not (isNull pd.GetMethod) || not (isNull pd.SetMethod) then td.Properties.Add pd
@@ -452,6 +509,7 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
         elif l.ParamIndex >= 0 && ownHere then
             this.LdArg ctx (this.ArgIndex ctx l)
             if l.IsByRef then il.Emit(OpCodes.Ldobj, this.TypeRef ctx.GM l.Type)
+            if this.ParamLocalIsSymbolName l then this.NameToSymbol il
         else il.Emit(OpCodes.Ldloc, this.LocalVar ctx l)
 
     /// Stores the value on the stack into a local.
@@ -465,7 +523,9 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
             il.Emit(OpCodes.Ldloc, tmp)
             let env = envs.[l.Owner]
             il.Emit(OpCodes.Stfld, this.EnvFieldRef ctx env env.Fields.[l])
-        elif l.ParamIndex >= 0 && ownHere then il.Emit(OpCodes.Starg, this.ArgDef ctx (this.ArgIndex ctx l))
+        elif l.ParamIndex >= 0 && ownHere then
+            if this.ParamLocalIsSymbolName l then this.SymbolToName il
+            il.Emit(OpCodes.Starg, this.ArgDef ctx (this.ArgIndex ctx l))
         else il.Emit(OpCodes.Stloc, this.LocalVar ctx l)
 
     /// Pushes the address of a local (for calls on value types and out/ref arguments).
@@ -672,16 +732,20 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
         | BThis -> il.Emit(OpCodes.Ldarg_0)
         | BField (None, FNet (fi, _)) when fi.IsLiteral ->
             this.EmitConst ctx (fi.GetRawConstantValue()) e.T
-        | BField (None, fr) -> il.Emit(OpCodes.Ldsfld, this.FieldRef gm fr)
+        | BField (None, fr) ->
+            il.Emit(OpCodes.Ldsfld, this.FieldRef gm fr)
+            if this.FieldIsSymbolName fr then this.NameToSymbol il
         | BField (Some r, fr) ->
             this.Emit ctx r
             il.Emit(OpCodes.Ldfld, this.FieldRef gm fr)
+            if this.FieldIsSymbolName fr then this.NameToSymbol il
         | BStructField (r, fr) ->
             this.Emit ctx r
             il.Emit(OpCodes.Ldfld, this.FieldRef gm fr)
         | BSetField (None, fr, v) ->
             this.Emit ctx v
             if this.Pushes e then il.Emit(OpCodes.Dup)
+            if this.FieldIsSymbolName fr then this.SymbolToName il
             il.Emit(OpCodes.Stsfld, this.FieldRef gm fr)
         | BSetField (Some r, fr, v) ->
             let tmp = if this.Pushes e then Some (this.TempVar ctx v.T) else None
@@ -699,11 +763,13 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
                 il.Emit(OpCodes.Dup)
                 il.Emit(OpCodes.Stloc, t)
             | None -> ()
+            if this.FieldIsSymbolName fr then this.SymbolToName il
             il.Emit(OpCodes.Stfld, this.FieldRef gm fr)
             match tmp with
             | Some t -> il.Emit(OpCodes.Ldloc, t)
             | None -> ()
         | BCall (recv, m, args, virt) ->
+            let args = this.ReprArgs m args
             let mr = this.MethodRef gm m
             match recv with
             | None ->
@@ -732,11 +798,13 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
                     this.EmitReceiver ctx r onValue
                     for a in args do this.Emit ctx a
                 il.Emit((if onValue then OpCodes.Call else OpCodes.Callvirt), mr)
+            if this.ReturnsSymbolName m then this.NameToSymbol il
             if not (this.Pushes e) then
                 // a call whose result is discarded by its type (e.g. Void method typed Never)
                 let retVoid = mr.ReturnType.FullName = "System.Void"
                 if not retVoid then il.Emit(OpCodes.Pop)
         | BBaseCall (m, args) ->
+            let args = this.ReprArgs m args
             let mr = this.MethodRef gm m
             let mf = let mutable f = ctx.Func in (while f.IsLambda do f <- f.Parent); f
             this.LoadLocal ctx mf.Self |> ignore
@@ -750,6 +818,7 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
                 il.Emit(OpCodes.Call, this.MethodRef gm (MNet (m, net typeof<Activator>, [e.T])))
             | _ -> this.EmitDefault ctx e.T
         | BNew (Some m, args) ->
+            let args = this.ReprArgs m args
             this.EmitOperands ctx args (this.Emit ctx)
             il.Emit(OpCodes.Newobj, this.MethodRef gm m)
         | BConv (x, kind) ->
@@ -1240,6 +1309,7 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
                 elif l.ParamIndex >= 0 then
                     il.Emit(OpCodes.Ldloc, v)
                     this.LdArg ctx (if isLambda then l.ParamIndex + 1 else l.ParamIndex)
+                    if not isLambda && this.ParamLocalIsSymbolName l then this.NameToSymbol il
                     il.Emit(OpCodes.Stfld, this.EnvFieldRef ctx e kv.Value)
         | _ -> ()
         let emitBody () =
@@ -1362,10 +1432,91 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
                             il.Emit(OpCodes.Newobj, md.ImportReference(typeof<NotImplementedException>.GetConstructor([| typeof<string> |])))
                             il.Emit(OpCodes.Throw)
 
+    /// Custom attribute blobs need Cecil's own references for primitive types.
+    member this.Canon (t: TypeReference) : TypeReference =
+        let ts = md.TypeSystem
+        match t.FullName with
+        | "System.String" -> ts.String
+        | "System.Object" -> ts.Object
+        | "System.Boolean" -> ts.Boolean
+        | "System.Int32" -> ts.Int32
+        | "System.Int64" -> ts.Int64
+        | "System.Double" -> ts.Double
+        | "System.Single" -> ts.Single
+        | "System.Byte" -> ts.Byte
+        | "System.SByte" -> ts.SByte
+        | "System.Int16" -> ts.Int16
+        | "System.UInt16" -> ts.UInt16
+        | "System.UInt32" -> ts.UInt32
+        | "System.UInt64" -> ts.UInt64
+        | "System.Char" -> ts.Char
+        | _ -> t
+
+    member this.AttrArg (pt: TypeReference) (rt: ResolvedType) (v: obj) : CustomAttributeArgument =
+        let pt = this.Canon pt
+        let value (t: ResolvedType) (v: obj) : TypeReference * obj =
+            match v with
+            | :? ResolvedType as ty -> this.Imp typeof<Type>, box (this.TypeRef this.DeclGM ty)
+            | _ ->
+                match t with
+                | TNet (c, []) when c.IsEnum -> this.Imp c, Convert.ChangeType(v, Enum.GetUnderlyingType c)
+                | TUser (u, []) when u.Kind = KEnum -> (this.TypeRef this.DeclGM t), Convert.ChangeType(v, u.EnumUnderlying)
+                | TNet (c, []) when c.IsPrimitive && not (isNull v) -> this.Imp c, Convert.ChangeType(v, c)
+                | _ when Emitter.IsSymbolType t -> this.Imp typeof<string>, v
+                | _ -> this.TypeRef this.DeclGM (stripNullable t), v
+        if pt.FullName = "System.Object" then
+            let vt, vv =
+                match v with
+                | null -> this.Imp typeof<string>, null
+                | :? string -> this.Imp typeof<string>, v
+                | _ -> value (match v with :? ResolvedType -> rt | _ -> fromClrClosed (v.GetType())) v
+            CustomAttributeArgument(pt, box (CustomAttributeArgument(this.Canon vt, vv)))
+        else
+            let _, vv = value rt v
+            CustomAttributeArgument(pt, vv)
+
+    member this.EmitAttributes () =
+        let build (a: AttrData) : CustomAttribute option =
+            let isSerializable = match a.AttrType with TNet (t, _) -> t = typeof<SerializableAttribute> | _ -> false
+            if isSerializable then None
+            else
+                let raw = this.MethodRef this.DeclGM a.Ctor
+                let ctor = MethodReference(".ctor", md.TypeSystem.Void, raw.DeclaringType)
+                ctor.HasThis <- true
+                for p in raw.Parameters do ctor.Parameters.Add(ParameterDefinition(this.Canon p.ParameterType))
+                let ca = CustomAttribute(ctor)
+                a.Args |> List.iteri (fun i (rt, v) ->
+                    ca.ConstructorArguments.Add(this.AttrArg ctor.Parameters.[i].ParameterType rt v))
+                for name, isField, rt, v in a.Named do
+                    let pt = this.TypeRef this.DeclGM (match rt with t when Emitter.IsSymbolType t -> tString | t -> stripNullable t)
+                    let na = CustomAttributeNamedArgument(name, this.AttrArg pt rt v)
+                    if isField then ca.Fields.Add na else ca.Properties.Add na
+                Some ca
+        for kv in check.Attributes do
+            let targets : Mono.Collections.Generic.Collection<CustomAttribute> option =
+                match kv.Key with
+                | :? UserType as u ->
+                    if kv.Value |> List.exists (fun a -> match a.AttrType with TNet (t, _) -> t = typeof<SerializableAttribute> | _ -> false) then
+                        typeDefs.[u].IsSerializable <- true
+                    Some typeDefs.[u].CustomAttributes
+                | :? MethodSym as m when methodDefs.ContainsKey m -> Some methodDefs.[m].CustomAttributes
+                | :? PropSym as p ->
+                    typeDefs.[p.Owner].Properties |> Seq.tryFind (fun x -> x.Name = p.ILName) |> Option.map (fun x -> x.CustomAttributes)
+                | :? FieldSym as f when fieldDefs.ContainsKey f -> Some fieldDefs.[f].CustomAttributes
+                | _ -> None
+            match targets with
+            | Some coll ->
+                for a in kv.Value do
+                    match build a with
+                    | Some ca -> coll.Add ca
+                    | None -> ()
+            | None -> ()
+
     member this.Run () : EmitResult =
         try
             this.DeclareTypes ()
             this.DeclareMembers ()
+            this.EmitAttributes ()
             this.EmitBodies ()
             match check.EntryPoint with
             | Some m when methodDefs.ContainsKey m -> md.EntryPoint <- methodDefs.[m]

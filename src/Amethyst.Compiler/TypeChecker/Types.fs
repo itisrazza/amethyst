@@ -174,6 +174,15 @@ and PropSym = {
     Attributes : Attribute list
 }
 
+/// A resolved attribute: constructor, constant arguments and named property/field values.
+and AttrData = {
+    Ctor : MethodRef
+    AttrType : ResolvedType
+    Args : (ResolvedType * obj) list
+    /// name, is a field, type, value
+    Named : (string * bool * ResolvedType * obj) list
+}
+
 and MethodRef =
     /// A method of a program type, with the declaring type's and the method's type arguments
     | MUser of MethodSym * declArgs: ResolvedType list * methodArgs: ResolvedType list
