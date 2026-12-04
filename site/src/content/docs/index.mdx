@@ -1,0 +1,55 @@
+---
+title: Amethyst
+description: A Ruby-inspired, statically typed language that compiles to .NET IL.
+template: splash
+hero:
+  tagline: A Ruby-inspired, statically typed language that compiles to .NET IL.
+  image:
+    file: ../../assets/logo.svg
+  actions:
+    - text: Get started
+      link: /amethyst/getting-started/
+      icon: right-arrow
+    - text: Language reference
+      link: /amethyst/reference/overview/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+```amethyst title="greeter.am"
+class Greeter
+  property name: String
+
+  def initialize(name: String): Void
+    @name = name
+  end
+
+  def greet: Void
+    puts "Hi, #{name}!"
+  end
+end
+
+def main: Void
+  Greeter.new("Ada").greet
+end
+```
+
+<CardGrid stagger>
+	<Card title="Reads like Ruby" icon="pencil">
+		`def`/`end`, blocks, symbols, string interpolation, postfix conditionals and
+		`?`/`!` method names. Parentheses are optional.
+	</Card>
+	<Card title="Typed, with inference" icon="approve-check">
+		Annotate where it matters, not everywhere. Types are non-nullable by default —
+		`String?` opts in, and `&.` navigates safely.
+	</Card>
+	<Card title="Native to .NET" icon="seti:c-sharp">
+		Compiles to IL. Calls into C# and is called from C#, with `snake_case` names
+		mapped to `PascalCase` automatically.
+	</Card>
+	<Card title="Built for DSLs" icon="puzzle">
+		Typed receiver blocks, mixins and extensions make fluent, expressive APIs
+		without giving up static checking.
+	</Card>
+</CardGrid>

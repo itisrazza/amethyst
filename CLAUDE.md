@@ -8,7 +8,13 @@ Amethyst is a Ruby-inspired, statically typed programming language that compiles
 
 ## Spec Location
 
-All language design is in [`docs/spec/`](docs/spec/). Start with [`docs/spec/overview.md`](docs/spec/overview.md).
+All language design is in [`site/src/content/docs/reference/`](site/src/content/docs/reference/), which the docs site publishes as the Language Reference. Start with [`overview.md`](site/src/content/docs/reference/overview.md).
+
+Spec files are Starlight pages:
+
+- The title lives in frontmatter (`title:`), not in an `# H1`; `sidebar.order` follows the overview's contents list.
+- Link to other pages with relative `.md` paths (`types.md#generics`); a build plugin rewrites them to site routes, and the build fails on broken links or anchors.
+- Fence Amethyst code as ` ```amethyst `.
 
 **Always update the relevant spec file immediately when a design decision is made.** Do not batch updates or defer them to the end of a session.
 
@@ -27,6 +33,10 @@ dotnet test --filter "FullyQualifiedName~ParserTests.nullable_type"
 
 # Try the check pipeline on a source file:
 dotnet run --project src/Amethyst.Compiler.Cli -- check examples/hello.am
+
+# Docs site (Astro Starlight), from site/:
+npm run dev                          # local preview at http://localhost:4321/amethyst/
+npm run build                        # build into site/dist/ and validate all links
 ```
 
 ## Solution Structure
@@ -44,7 +54,10 @@ tests/
   Amethyst.Runtime.Tests/     C#/xUnit
   Amethyst.Test.Tests/        C#/xUnit
 examples/                     Sample .am source files
-docs/spec/                    Language specification (19 files)
+site/                         Docs site (Astro Starlight), deployed to GitHub Pages
+  src/content/docs/reference/ Language specification (20 files)
+  src/content/docs/api/       API reference for Amethyst.Runtime, .Core and .Test
+  src/grammars/               Amethyst TextMate grammar for code highlighting
 ```
 
 ## Compiler Internal Layout

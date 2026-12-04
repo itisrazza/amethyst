@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Amethyst">
+  <polygon points="6,26 18,12 22,26" fill="#c4b5fd"/>
+  <polygon points="18,12 46,12 42,26 22,26" fill="#a78bfa"/>
+  <polygon points="46,12 58,26 42,26" fill="#8b5cf6"/>
+  <polygon points="6,26 22,26 32,58" fill="#7c3aed"/>
+  <polygon points="22,26 42,26 32,58" fill="#6d28d9"/>
+  <polygon points="42,26 58,26 32,58" fill="#4c1d95"/>
+  <polyline points="21,15 41,15" stroke="#ede9fe" stroke-width="1.5" stroke-linecap="round" opacity="0.8"/>
+</svg>

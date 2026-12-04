@@ -1,0 +1,121 @@
+{
+	"name": "amethyst",
+	"displayName": "Amethyst",
+	"scopeName": "source.amethyst",
+	"aliases": ["am"],
+	"patterns": [
+		{ "include": "#comment" },
+		{ "include": "#attribute" },
+		{ "include": "#string-double" },
+		{ "include": "#string-single" },
+		{ "include": "#definition" },
+		{ "include": "#keyword" },
+		{ "include": "#constant" },
+		{ "include": "#symbol" },
+		{ "include": "#instance-variable" },
+		{ "include": "#type" },
+		{ "include": "#number" },
+		{ "include": "#operator" },
+		{ "include": "#block-params" }
+	],
+	"repository": {
+		"comment": {
+			"match": "#(?!\\{).*$",
+			"name": "comment.line.number-sign.amethyst"
+		},
+		"attribute": {
+			"begin": "@\\[",
+			"end": "\\]",
+			"name": "meta.attribute.amethyst",
+			"beginCaptures": { "0": { "name": "punctuation.definition.attribute.amethyst" } },
+			"endCaptures": { "0": { "name": "punctuation.definition.attribute.amethyst" } },
+			"patterns": [
+				{ "match": "\\b[A-Z][A-Za-z0-9_]*\\b", "name": "entity.name.type.attribute.amethyst" },
+				{ "include": "#string-double" },
+				{ "include": "#symbol" },
+				{ "include": "#number" }
+			]
+		},
+		"string-double": {
+			"begin": "\"",
+			"end": "\"",
+			"name": "string.quoted.double.amethyst",
+			"patterns": [
+				{ "match": "\\\\.", "name": "constant.character.escape.amethyst" },
+				{
+					"begin": "#\\{",
+					"end": "\\}",
+					"name": "meta.embedded.interpolation.amethyst",
+					"contentName": "source.amethyst",
+					"beginCaptures": { "0": { "name": "punctuation.section.embedded.begin.amethyst" } },
+					"endCaptures": { "0": { "name": "punctuation.section.embedded.end.amethyst" } },
+					"patterns": [{ "include": "$self" }]
+				}
+			]
+		},
+		"string-single": {
+			"begin": "'",
+			"end": "'",
+			"name": "string.quoted.single.amethyst",
+			"patterns": [{ "match": "\\\\.", "name": "constant.character.escape.amethyst" }]
+		},
+		"definition": {
+			"match": "\\b(def)\\s+(?:(self)\\.)?([a-z_][A-Za-z0-9_]*[?!=]?|\\[\\]=?|<=>|[+\\-*/%<>=!]=?)",
+			"captures": {
+				"1": { "name": "keyword.declaration.def.amethyst" },
+				"2": { "name": "variable.language.self.amethyst" },
+				"3": { "name": "entity.name.function.amethyst" }
+			}
+		},
+		"keyword": {
+			"patterns": [
+				{
+					"match": "\\b(if|elsif|else|unless|case|when|then|while|until|loop|for|in|do|end|return|break|next|retry|raise|begin|rescue|ensure|yield|await|and|or|not)\\b",
+					"name": "keyword.control.amethyst"
+				},
+				{
+					"match": "\\b(def|class|struct|enum|protocol|mixin|extension|namespace|use|include|extend|implements|requires|abstract|property|getter|setter|var|const|alias|async|private|protected|internal|public|static|of|with|where|null_safety|out|ref|flags)\\b",
+					"name": "keyword.other.declaration.amethyst"
+				}
+			]
+		},
+		"constant": {
+			"patterns": [
+				{ "match": "\\b(true|false|nil)\\b", "name": "constant.language.amethyst" },
+				{ "match": "\\b(self|super)\\b", "name": "variable.language.amethyst" }
+			]
+		},
+		"symbol": {
+			"match": "(?<![:\\w]):[a-z_][A-Za-z0-9_]*[?!]?",
+			"name": "constant.other.symbol.amethyst"
+		},
+		"instance-variable": {
+			"match": "@[a-z_][A-Za-z0-9_]*",
+			"name": "variable.other.readwrite.instance.amethyst"
+		},
+		"type": {
+			"match": "\\b[A-Z][A-Za-z0-9_]*\\b",
+			"name": "entity.name.type.amethyst"
+		},
+		"number": {
+			"patterns": [
+				{ "match": "\\b0x[0-9A-Fa-f_]+\\b", "name": "constant.numeric.hex.amethyst" },
+				{ "match": "\\b0b[01_]+\\b", "name": "constant.numeric.binary.amethyst" },
+				{ "match": "\\b\\d[\\d_]*(\\.\\d[\\d_]*)?([eE][+-]?\\d+)?\\b", "name": "constant.numeric.amethyst" }
+			]
+		},
+		"operator": {
+			"patterns": [
+				{ "match": "->|=>|&\\.|::|\\.\\.\\.?", "name": "keyword.operator.amethyst" },
+				{ "match": "<=>|==|!=|<=|>=|&&|\\|\\||[+\\-*/%]=?|<<|>>|[<>!~]", "name": "keyword.operator.amethyst" }
+			]
+		},
+		"block-params": {
+			"begin": "(?<=\\{|\\bdo)\\s*(\\|)",
+			"end": "\\|",
+			"beginCaptures": { "1": { "name": "punctuation.definition.parameters.amethyst" } },
+			"endCaptures": { "0": { "name": "punctuation.definition.parameters.amethyst" } },
+			"patterns": [{ "match": "[a-z_][A-Za-z0-9_]*", "name": "variable.parameter.amethyst" }]
+		}
+	}
+}

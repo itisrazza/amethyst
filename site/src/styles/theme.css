@@ -1,0 +1,25 @@
+/* Dark mode (Starlight default) */
+:root {
+	--sl-color-accent-low: #2e1065;
+	--sl-color-accent: #8b5cf6;
+	--sl-color-accent-high: #ddd6fe;
+	--amethyst-gradient: linear-gradient(120deg, #c4b5fd 0%, #a78bfa 40%, #f0abfc 100%);
+}
+
+:root[data-theme='light'] {
+	--sl-color-accent-low: #ede9fe;
+	--sl-color-accent: #6d28d9;
+	--sl-color-accent-high: #3b0764;
+	--amethyst-gradient: linear-gradient(120deg, #6d28d9 0%, #7c3aed 40%, #c026d3 100%);
+}
+
+.hero h1 {
+	background: var(--amethyst-gradient);
+	-webkit-background-clip: text;
+	background-clip: text;
+	color: transparent;
+}
+
+.hero img {
+	filter: drop-shadow(0 0 2.5rem color-mix(in srgb, var(--sl-color-accent) 45%, transparent));
+}
