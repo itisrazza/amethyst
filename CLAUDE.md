@@ -63,10 +63,11 @@ src/Amethyst.Compiler/
     Types.fs        — ResolvedType DU + displayName
     SymbolTable.fs  — immutable scope chain, builtinTypes
     TypeError.fs    — error codes AM3001–AM3012
-    TypeChecker.fs  — type checker (Phase 3 stub: warns AM3006 for unannotated public methods)
+    TypeChecker.fs  — type checker; records the type of every inferred Expr for the emitter
   Emitter/
     NameMangler.fs  — snake_case↔PascalCase, ?/! mangling, propertyAccessors
-    IlEmitter.fs    — Mono.Cecil emitter (Phase 3 stub: puts/print only)
+    EmitError.fs    — error codes AM4001–AM4004 (unsupported construct, missing type info, …)
+    IlEmitter.fs    — Mono.Cecil emitter
   Pipeline.fs       — public API: compileToMemory, compileToFile, check
   Diagnostics.fs    — Diagnostic type, error/warning helpers
   CompilerOptions.fs
@@ -77,10 +78,14 @@ src/Amethyst.Compiler/
 ```
 tokenise (Lexer.fs)  →  parse (Parser.fs)  →  check (TypeChecker.fs)  →  emit (IlEmitter.fs)
      ↓                       ↓                       ↓                         ↓
-Token list            Program (Decl list)      Diagnostic list          AssemblyDefinition
+Token list            Program (Decl list)      CheckResult              AssemblyDefinition
 ```
 
 `Pipeline.check` runs lex + parse + type check only (no emit). `Pipeline.compileToMemory` runs all four phases.
+
+**The emitter takes its types from the checker.** `CheckResult.ExprTypes` maps each `Expr` node (by reference identity) to its `ResolvedType`, and `CheckResult.Table` is the symbol table with user classes and methods registered. The emitter never infers types itself; if the checker skips a sub-expression, the emitter reports AM4002.
+
+**The emitter never silently falls back.** Anything it cannot translate is reported as AM4001, and the pipeline discards the assembly when the emitter reports errors. `emitExpr` returns whether it pushed a value; statement lists pop unused values, and a non-`Void` method body leaves its last expression's value as the return value.
 
 ## Key Architecture Decisions
 
@@ -97,7 +102,7 @@ Token list            Program (Decl list)      Diagnostic list          Assembly
 
 **Multi-assign parsing:** `a, b = rhs` is handled in `parseAssign` — after parsing the first term, if `,` follows a `LocalRef`/`InstanceVar`, collect targets then expect `=`.
 
-**Postfix if/unless:** `parseStatement` stops the return-value parse on `KwIf | KwUnless`, then calls `parsePostfix` which wraps the `Return`/`Break`/`Next` in `PostfixIf`/`PostfixUnless`.
+**Postfix if/unless:** applied once per statement in `parseStatement` (`parsePostfix`), never on primaries, so `log message unless quiet?` wraps the whole call. Paren-less call arguments continue only after a comma, so a following `if`/`unless` ends the argument list.
 
 **Bareword identifiers:** The parser produces `LocalRef` for `tick` with no arguments. The type checker is responsible for resolving whether this is a local variable or a method call with no args.
 
@@ -159,10 +164,10 @@ Do not re-open these without explicit user direction.
 |---|---|
 | Lexer (Token.fs, Lexer.fs) | Complete — full test suite passing |
 | Parser (Ast.fs, Parser.fs) | Complete — full test suite passing |
-| Type checker | Stub — warns AM3006 for unannotated public methods |
-| IL emitter | Stub — `puts`/`print` → Console.WriteLine/Write only |
+| Type checker | Partial — locals, top-level methods, classes with properties, operators, conditions |
+| IL emitter | Partial — top-level methods, classes (properties, constructors, instance methods), if/unless/while/until/loop, numeric widening, string concat; everything else reports AM4001 |
 | `am check` CLI | Working |
-| `am build` / `am run` | Not started |
+| `am build` / `am run` | Working |
 | Amethyst.Core / Amethyst.Test | Stubs |
 
 ## Deferred / Out of Scope

@@ -49,9 +49,10 @@ let compileToMemory
         None, diags |> Seq.toList
     else
         // Phase 4: Emit IL
-        let emitResult = Emitter.IlEmitter.emit program options
+        let emitResult = Emitter.IlEmitter.emit program checkResult options
         emitResult.Diagnostics |> List.iter diags.Add
-        Some emitResult.Assembly, diags |> Seq.toList
+        let emitFailed = emitResult.Diagnostics |> List.exists (fun d -> d.Severity = Error)
+        (if emitFailed then None else Some emitResult.Assembly), diags |> Seq.toList
 
 /// Compiles source to a .dll file.
 let compileToFile

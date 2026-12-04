@@ -181,6 +181,22 @@ and CallArg =
     | SplatArg of value: Expr
     | DoubleSplatArg of value: Expr
 
+let exprSpan (expr: Expr) : SourceSpan =
+    match expr with
+    | IntLiteral(_, sp) | FloatLiteral(_, sp) | StringLiteral(_, sp) | CharLiteral(_, sp)
+    | SymbolLiteral(_, sp) | BoolLiteral(_, sp) | NilLiteral sp | RegexLiteral(_, _, sp)
+    | LocalRef(_, sp) | InstanceVar(_, sp) | SelfRef sp | SuperRef sp
+    | ArrayLiteral(_, sp) | HashLiteral(_, sp) | TupleLiteral(_, sp) | RangeLiteral(_, _, _, sp)
+    | BinaryOp(_, _, _, sp) | UnaryOp(_, _, sp) | Ternary(_, _, _, sp)
+    | Call(_, _, _, _, _, sp) | SafeNavCall(_, _, _, sp) | Index(_, _, sp) | SafeIndex(_, _, sp)
+    | Assign(_, _, sp) | MultiAssign(_, _, sp) | OpAssign(_, _, _, sp)
+    | If(_, _, _, _, sp) | Unless(_, _, _, sp) | Case(_, _, _, sp)
+    | While(_, _, sp) | Until(_, _, sp) | Loop(_, sp) | ForIn(_, _, _, sp) | ForC(_, _, _, _, sp)
+    | PostfixIf(_, _, sp) | PostfixUnless(_, _, sp)
+    | Break(_, sp) | Next(_, sp) | Return(_, sp) | Retry sp
+    | Raise(_, sp) | BeginRescue(_, _, _, _, sp) | InlineRescue(_, _, sp)
+    | Lambda(_, _, _, _, sp) | BlockPass(_, sp) | VarDecl(_, _, _, sp) | Await(_, sp) -> sp
+
 // ---------------------------------------------------------------------------
 // Declarations
 // ---------------------------------------------------------------------------
@@ -292,6 +308,21 @@ type Decl =
     /// A visibility scope marker: `private` / `protected` etc. used inline.
     | VisibilityBlock of vis: Visibility * members: Decl list * span: SourceSpan
     | AliasDecl of newName: string * originalName: string * span: SourceSpan
+
+let declSpan (decl: Decl) : SourceSpan =
+    match decl with
+    | ClassDecl c -> c.Span
+    | StructDecl s -> s.Span
+    | EnumDecl e -> e.Span
+    | ProtocolDecl p -> p.Span
+    | MixinDecl m -> m.Span
+    | ExtensionDecl e -> e.Span
+    | MethodDecl m -> m.Span
+    | PropertyDecl p -> p.Span
+    | ConstDecl c -> c.Span
+    | NamespaceDecl n -> n.Span
+    | UseDecl(_, sp) | NullSafetyDirective(_, sp) | VisibilityBlock(_, _, sp) | AliasDecl(_, _, sp) -> sp
+    | ExprStatement e -> exprSpan e
 
 // ---------------------------------------------------------------------------
 // Top-level program

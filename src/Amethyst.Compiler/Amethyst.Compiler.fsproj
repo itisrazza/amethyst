@@ -25,6 +25,7 @@
     <Compile Include="TypeChecker/TypeChecker.fs" />
     <!-- Emitter -->
     <Compile Include="Emitter/NameMangler.fs" />
+    <Compile Include="Emitter/EmitError.fs" />
     <Compile Include="Emitter/IlEmitter.fs" />
     <!-- Pipeline -->
     <Compile Include="Pipeline.fs" />

@@ -198,3 +198,45 @@ end"""
     let output, diags = runProgram source
     Assert.False(hasErrors diags)
     Assert.Contains("False", output)
+
+// ---------------------------------------------------------------------------
+// Type-directed emission
+// ---------------------------------------------------------------------------
+
+let private greeterClass = """
+class Greeter
+  property name: String
+  def initialize(name: String): Void
+    @name = name
+  end
+  def greet: Void
+    puts "Hi, #{name}"
+  end
+end
+"""
+
+[<Theory>]
+[<InlineData("untyped local holding a class instance", "def main: Void\n  greeter = Greeter.new(\"Razz\")\n  greeter.greet\nend", "Hi, Razz")>]
+[<InlineData("call chained on new", "def main: Void\n  Greeter.new(\"Razz\").greet\nend", "Hi, Razz")>]
+[<InlineData("non-void call used as a statement", "def answer: Int\n  42\nend\ndef main: Void\n  answer()\n  puts \"ok\"\nend", "ok")>]
+[<InlineData("untyped Int local", "def main: Void\n  x = 41\n  x = x + 1\n  puts x\nend", "42")>]
+[<InlineData("Int widened to Long on declaration", "def main: Void\n  var x: Long = 7\n  puts x\nend", "7")>]
+[<InlineData("Int widened to Float in arithmetic", "def main: Void\n  puts 1 + 2.5\nend", "3.5")>]
+[<InlineData("Int widened to Float argument", "def half(x: Float): Float\n  x / 2\nend\ndef main: Void\n  puts half(5)\nend", "2.5")>]
+[<InlineData("String concatenation", "def main: Void\n  puts \"a\" + \"b\"\nend", "ab")>]
+[<InlineData("unannotated public method returns Void", "def greet\n  puts \"hi\"\nend\ndef main: Void\n  greet\nend", "hi")>]
+[<InlineData("class without initialize", "class Box\nend\ndef main: Void\n  b = Box.new\n  puts \"made\"\nend", "made")>]
+[<InlineData("postfix unless", "def main: Void\n  puts \"shown\" unless false\nend", "shown")>]
+let ``type-directed emission produces correct output`` (_name: string, mainSource: string, expected: string) =
+    let output, diags = runProgram (greeterClass + mainSource)
+    Assert.Empty(diags |> List.filter (fun d -> d.Severity = Error))
+    Assert.Equal(expected, output.Trim())
+
+[<Theory>]
+[<InlineData("array literal", "def main: Void\n  x = [1]\nend")>]
+[<InlineData("class inheritance", "class A\nend\nclass B < A\nend\ndef main: Void\n  puts \"x\"\nend")>]
+[<InlineData("String equality", "def main: Void\n  puts \"a\" == \"b\"\nend")>]
+let ``unsupported constructs are reported instead of emitted`` (_name: string, source: string) =
+    match compileToMemory source "<test>" opts with
+    | Some _, _ -> failwith "expected compilation to fail"
+    | None, diags -> Assert.Contains(diags, fun d -> d.Code = "AM4001")

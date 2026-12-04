@@ -10,8 +10,13 @@ open Amethyst.Compiler.TypeChecker.TypeError
 // Type checker (Phase 4)
 // ---------------------------------------------------------------------------
 
+/// Resolved type of every expression the checker inferred, keyed by node identity.
+type ExprTypes = System.Collections.Generic.IReadOnlyDictionary<Expr, ResolvedType>
+
 type CheckResult = {
     Diagnostics : Diagnostic list
+    Table       : SymbolTable
+    ExprTypes   : ExprTypes
 }
 
 // ---------------------------------------------------------------------------
@@ -76,12 +81,24 @@ let rec isAssignableFrom (target: ResolvedType) (source: ResolvedType) : bool =
         | TAny,         _       -> true
         | _                     -> false
 
+/// Public/protected/internal methods without an annotation return Void;
+/// private ones have their return type inferred (not yet implemented).
+let methodReturnType (table: SymbolTable) (m: MethodDef) : ResolvedType =
+    match m.ReturnType, m.Visibility with
+    | Inferred, Private -> TPending
+    | Inferred, _       -> TVoid
+    | t, _              -> resolveTypeRef table t
+
+let private isOkCondition (t: ResolvedType) =
+    t = TBool || t = TAny || isNullable t || (match t with TError _ -> true | _ -> false)
+
 // ---------------------------------------------------------------------------
 // Main check function
 // ---------------------------------------------------------------------------
 
 let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResult =
     let diags = System.Collections.Generic.List<Diagnostic>()
+    let exprTypes = System.Collections.Generic.Dictionary<Expr, ResolvedType>(HashIdentity.Reference)
 
     // ---------------------------------------------------------------------------
     // Pass 1 — Registration: build augmented symbol table from all declarations
@@ -94,7 +111,7 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
               { Name = p.Name; Type = resolveTypeRef t p.TypeAnnot
                 IsKeyword = (p.Kind = Keyword); IsVariadic = (p.Kind = Variadic)
                 Default = p.Default.IsSome })
-          ReturnType = resolveTypeRef t m.ReturnType
+          ReturnType = methodReturnType t m
           IsStatic = isStatic; IsAsync = m.IsAsync; IsAbstract = m.IsAbstract
           Visibility = match m.Visibility with
                        | Public -> "public" | Private -> "private"
@@ -151,11 +168,21 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
     // Slice 2 — Pure expression type inference (no scope mutation)
     // Used for sub-expression typing where we don't expect new bindings.
     let rec inferType (scope: Scope) (expr: Expr) : ResolvedType =
+        let t = inferUnrecorded scope expr
+        exprTypes[expr] <- t
+        t
+
+    and inferUnrecorded (scope: Scope) (expr: Expr) : ResolvedType =
         match expr with
         | IntLiteral _        -> TInt
         | FloatLiteral _      -> TFloat
         | BoolLiteral _       -> TBool
-        | StringLiteral _     -> TString
+        | StringLiteral(parts, _) ->
+            for part in parts do
+                match part with
+                | InterpPart exprs -> exprs |> List.iter (inferType scope >> ignore)
+                | TextPart _ -> ()
+            TString
         | CharLiteral _       -> TChar
         | SymbolLiteral _     -> TSymbol
         | NilLiteral _        -> TNil
@@ -168,17 +195,21 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
                 match lookupType table n with
                 | Some _ -> TClass(n, [])
                 | None ->
-                    // Bareword property or parameterless method on the current class
-                    match scope.CurrentType with
-                    | Some td ->
-                        match td.Properties |> Map.tryFind n with
-                        | Some (getterT, _) -> getterT
-                        | None ->
-                            match td.Methods |> Map.tryFind n with
-                            | Some (sig_ :: _) when sig_.Params.IsEmpty -> sig_.ReturnType
-                            | _ ->
-                                diags.Add(UndefinedVariable(n, sp) |> toDiagnostic)
-                                TError("undefined: " + n)
+                    // Bareword property or parameterless method on the current class,
+                    // then a parameterless top-level method
+                    let parameterless (sigs: MethodSignature list option) =
+                        match sigs with
+                        | Some (sig_ :: _) when sig_.Params.IsEmpty -> Some sig_.ReturnType
+                        | _ -> None
+                    let classMember =
+                        scope.CurrentType
+                        |> Option.bind (fun td ->
+                            match td.Properties |> Map.tryFind n with
+                            | Some (getterT, _) -> Some getterT
+                            | None -> parameterless (td.Methods |> Map.tryFind n))
+                    let globalMethod = parameterless (Some (lookupGlobalMethod table n))
+                    match classMember |> Option.orElse globalMethod with
+                    | Some t -> t
                     | None ->
                         diags.Add(UndefinedVariable(n, sp) |> toDiagnostic)
                         TError("undefined: " + n)
@@ -204,13 +235,17 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
                 | _ ->
                     diags.Add(TypeMismatch(displayName lt, displayName rt, sp) |> toDiagnostic)
                     TError "incompatible arithmetic"
-            | ">" | "<" | ">=" | "<=" | "==" | "!=" -> TBool
-            | "&&" | "||" | "and" | "or"            -> TBool
-            | _                                      -> TAny
+            | ">" | "<" | ">=" | "<=" | "==" | "!="
+            | "&&" | "||" | "and" | "or" ->
+                inferType scope l |> ignore
+                inferType scope r |> ignore
+                TBool
+            | _ -> TAny
 
         | UnaryOp("-", operand, _)    -> inferType scope operand
-        | UnaryOp("!", _, _)          -> TBool
-        | UnaryOp("not", _, _)        -> TBool
+        | UnaryOp("!", operand, _) | UnaryOp("not", operand, _) ->
+            inferType scope operand |> ignore
+            TBool
         | UnaryOp("~", operand, _)    -> inferType scope operand
         | UnaryOp(_, _, _)            -> TAny
 
@@ -287,6 +322,10 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
 
         | Await(inner, _) -> inferType scope inner  // simplified; Phase 5: unwrap TTask
 
+        | Raise(exn, _) ->
+            inferType scope exn |> ignore
+            TNever
+
         | _ -> TAny
 
     // Walk a list of expressions, threading scope mutations.
@@ -330,8 +369,6 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
         // Slice 4 — If/Unless condition type check (AM3003)
         | If(cond, thenBranch, elsifs, elseBranch, sp) ->
             let condT = inferType !scope cond
-            let isOkCondition t =
-                t = TBool || t = TAny || isNullable t || (match t with TError _ -> true | _ -> false)
             if not (isOkCondition condT) then
                 diags.Add(NotBoolCondition(displayName condT, sp) |> toDiagnostic)
             let thenScope = ref (childScope !scope)
@@ -351,8 +388,6 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
 
         | Unless(cond, body, elseBranch, sp) ->
             let condT = inferType !scope cond
-            let isOkCondition t =
-                t = TBool || t = TAny || isNullable t || (match t with TError _ -> true | _ -> false)
             if not (isOkCondition condT) then
                 diags.Add(NotBoolCondition(displayName condT, sp) |> toDiagnostic)
             let bodyScope = ref (childScope !scope)
@@ -366,8 +401,6 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
 
         | While(cond, body, sp) ->
             let condT = inferType !scope cond
-            let isOkCondition t =
-                t = TBool || t = TAny || isNullable t || (match t with TError _ -> true | _ -> false)
             if not (isOkCondition condT) then
                 diags.Add(NotBoolCondition(displayName condT, sp) |> toDiagnostic)
             let bodyScope = ref (childScope !scope)
@@ -376,12 +409,17 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
 
         | Until(cond, body, sp) ->
             let condT = inferType !scope cond
-            let isOkCondition t =
-                t = TBool || t = TAny || isNullable t || (match t with TError _ -> true | _ -> false)
             if not (isOkCondition condT) then
                 diags.Add(NotBoolCondition(displayName condT, sp) |> toDiagnostic)
             let bodyScope = ref (childScope !scope)
             checkExprs bodyScope body |> ignore
+            TVoid
+
+        | PostfixIf(body, cond, sp) | PostfixUnless(body, cond, sp) ->
+            let condT = inferType !scope cond
+            if not (isOkCondition condT) then
+                diags.Add(NotBoolCondition(displayName condT, sp) |> toDiagnostic)
+            checkExpr (ref (childScope !scope)) body |> ignore
             TVoid
 
         // Instance variable assignment: check against field type
@@ -446,4 +484,4 @@ let check (program: Program) (table: SymbolTable) (nullSafety: bool) : CheckResu
 
     let globalScope = emptyScope nullSafety
     program.Declarations |> List.iter (checkDecl globalScope)
-    { Diagnostics = diags |> Seq.toList }
+    { Diagnostics = diags |> Seq.toList; Table = table; ExprTypes = exprTypes }
