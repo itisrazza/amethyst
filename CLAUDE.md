@@ -35,6 +35,7 @@ dotnet test --no-build -q            # fast test run after a build
 # Run a specific test class or method:
 dotnet test --filter "FullyQualifiedName~LexerTests"
 dotnet test --filter "FullyQualifiedName~ParserTests.nullable_type"
+dotnet test --filter "FullyQualifiedName~ExampleTests"   # every example vs its expected output
 
 # Try the check pipeline on a source file:
 dotnet run --project src/Amethyst.Compiler.Cli -- check examples/hello.am
@@ -80,14 +81,16 @@ src/Amethyst.Compiler/
     ParseError.fs   — error codes AM2001–AM2003
     Parser.fs       — recursive descent: Token list → Program
   TypeChecker/
-    Types.fs        — ResolvedType DU + displayName
-    SymbolTable.fs  — immutable scope chain, builtinTypes
+    Types.fs        — ResolvedType DU, UserType/MethodSym/FieldSym symbols, displayName
+    NetInterop.fs   — reflection over .NET: type lookup, CLR ↔ ResolvedType, nullability
+    TypeOps.fs      — substitution, supertypes, unification, numeric widening
+    Bound.fs        — the bound tree (BExpr/BKind): the checker's output, the emitter's input
     TypeError.fs    — error codes AM3001–AM3012
-    TypeChecker.fs  — type checker; records the type of every inferred Expr for the emitter
+    TypeChecker.fs  — binder: resolves names, overloads and conversions into the bound tree
   Emitter/
     NameMangler.fs  — snake_case↔PascalCase, ?/! mangling, propertyAccessors
     EmitError.fs    — error codes AM4001–AM4004 (unsupported construct, missing type info, …)
-    IlEmitter.fs    — Mono.Cecil emitter
+    IlEmitter.fs    — Mono.Cecil emitter over the bound tree (closures as env classes)
   Pipeline.fs       — public API: compileToMemory, compileToFile, check
   Diagnostics.fs    — Diagnostic type, error/warning helpers
   CompilerOptions.fs
@@ -98,12 +101,18 @@ src/Amethyst.Compiler/
 ```
 tokenise (Lexer.fs)  →  parse (Parser.fs)  →  check (TypeChecker.fs)  →  emit (IlEmitter.fs)
      ↓                       ↓                       ↓                         ↓
-Token list            Program (Decl list)      CheckResult              AssemblyDefinition
+Token list            Program (Decl list)      CheckResult (bound)      AssemblyDefinition
 ```
 
 `Pipeline.check` runs lex + parse + type check only (no emit). `Pipeline.compileToMemory` runs all four phases.
 
-**The emitter takes its types from the checker.** `CheckResult.ExprTypes` maps each `Expr` node (by reference identity) to its `ResolvedType`, and `CheckResult.Table` is the symbol table with user classes and methods registered. The emitter never infers types itself; if the checker skips a sub-expression, the emitter reports AM4002.
+**The emitter takes everything from the checker.** The checker binds every method body into a bound tree (`Bound.fs`, stored on `MethodSym.Body`): names are resolved to symbols, calls to methods, and every implicit conversion is an explicit `BConv` node. The emitter makes no typing decisions; `CheckResult.Types` lists the user types and `CheckResult.Attributes` the resolved attribute data.
+
+**Closures:** a function whose locals are captured gets an environment class (`<>EnvN`) nested in the owner type; lambdas are instance methods on the environment of the function they appear in, linked by `$parent`, with `self` captured as `$self`. Non-local `return`/`break` from blocks throw `ControlFlowReturnException`/`ControlFlowBreakException`.
+
+**Structural typing:** a private method with untyped parameters is a template; each call specialises a copy for its argument types (`MethodSym.Specializations`, IL name `Name$N`). Templates are not emitted.
+
+**Library methods** come from `Amethyst.Core` classes marked `[AmethystLibrary]`: extension methods become instance methods, and `Kernel`'s statics are callable anywhere. `[AmethystName]` gives the Amethyst name; `[AmethystPreferred]` wins over a same-named .NET member.
 
 **The emitter never silently falls back.** Anything it cannot translate is reported as AM4001, and the pipeline discards the assembly when the emitter reports errors. `emitExpr` returns whether it pushed a value; statement lists pop unused values, and a non-`Void` method body leaves its last expression's value as the return value.
 
@@ -185,13 +194,14 @@ Do not re-open these without explicit user direction.
 
 | Phase | Status |
 |---|---|
-| Lexer (Token.fs, Lexer.fs) | Mostly complete — no ternary `?`, no numeric suffixes (`2L`) |
-| Parser (Ast.fs, Parser.fs) | Mostly complete — typed locals (`x: Int = 0`) are a parse error |
-| Type checker | Partial — locals, top-level methods, classes with properties, operators, conditions |
-| IL emitter | Partial — top-level methods, classes (properties, constructors, instance methods), if/unless/while/until/loop, numeric widening, string concat; everything else reports AM4001 |
+| Lexer (Token.fs, Lexer.fs) | Complete for the examples |
+| Parser (Ast.fs, Parser.fs) | Complete for the examples |
+| Type checker | Broad — every example checks; visibility (AM3011) not enforced |
+| IL emitter | Broad — every example runs (`ExampleTests`); `async` runs synchronously; compiler attributes not emitted |
 | `am check` CLI | Working |
-| `am build` / `am run` | Working |
-| Amethyst.Core / Amethyst.Test | Stubs |
+| `am build` / `am run` | Working, single file; copy the runtime DLLs beside the output |
+| Amethyst.Core | Kernel, Enumerable extensions, String/Regex/numeric extensions |
+| Amethyst.Test | Stub |
 
 ## Deferred / Out of Scope
 

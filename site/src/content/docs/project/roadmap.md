@@ -11,45 +11,32 @@ is no team to hold to them.
 
 ## Now
 
-Teaching the compiler the parts of the language that are already specified. The lexer
-and parser handle most of the grammar. The type checker and IL emitter cover:
+Most of the language the reference specifies now compiles and runs: classes, structs,
+protocols, mixins, generics, blocks and closures, collections, exceptions, enums, .NET
+interop and more. The [changelog](changelog.md#compiler) lists it all. Every example
+in the repository runs and prints what it says it will.
 
-- Top-level methods, including `main`
-- Classes with `property`, `initialize` and instance methods
-- Local variables, `Int`, `Long`, `Float`, `Bool` and `String`, with numeric widening
-- Arithmetic and comparison operators, and string concatenation and interpolation
-- `if`, `unless`, `while`, `until`, `loop`, postfix `if`/`unless`, and `return`
-- `puts` and `print`
+Work in progress:
 
-Anything outside that list is reported as an `AM4001` error. The
+- Real `async`: methods currently run synchronously
+- Enforcing `private` and `protected` at call sites
+- Applying the compiler's own [attributes](../api/runtime/attributes.md) to emitted
+  code, so C# tooling can see the original Amethyst names
+- Including `Enumerable[T]` in Amethyst types
+
+Anything the compiler can't handle yet is reported as an `AM4001` error. The
 [changelog](changelog.md#known-issues) lists the known bugs.
 
 ## Next
 
-Everything else the reference specifies, roughly in the order a real program needs it:
-
-- Local variables with type annotations, compound assignment (`+=`), the ternary
-  operator, and short-circuiting `&&` and `||`
-- Reading and writing properties from outside their class
-- Arrays, hashes, ranges, tuples and symbols
-- `case`/`when`, `for`, `break` and `next`
-- Blocks, lambdas and `yield`, including non-local `return`
-- Keyword, default and variadic parameters
-- Inheritance, protocols, mixins, extensions and generics
-- Exceptions: `raise`, `begin`/`rescue`/`ensure` and inline `rescue`
-- Enums and structs
-- Calling .NET types and libraries
-- `async` and `await`
-- Using [`Amethyst.Runtime`](../api/index.md) in emitted code, including its attributes
+- The [project system](../reference/project-system.md): `project.am`, multiple files and
+  NuGet packages with `am add`
+- [`Amethyst.Test`](../api/test/overview.md), the testing framework. Still an empty
+  project.
+- The rest of [`Amethyst.Core`](../api/core/enumerable.md)
 
 ## Later
 
-- [`Amethyst.Core`](../api/core/enumerable.md): `Enumerable[T]`, the Kernel methods and
-  String extensions. The project exists but has no code yet.
-- [`Amethyst.Test`](../api/test/overview.md), the testing framework. Also an empty
-  project.
-- The [project system](../reference/project-system.md): `project.am`, multiple files and
-  NuGet packages with `am add`
 - Packaged releases, so you don't have to build `am` from source
 - The open questions marked `[TBD]` in the reference, such as
   [pointer syntax](../reference/types.md#pointers), `**kwargs` and range element types

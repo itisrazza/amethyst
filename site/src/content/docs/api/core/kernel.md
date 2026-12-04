@@ -3,23 +3,17 @@ title: Kernel
 description: Methods available everywhere without an import.
 sidebar:
   order: 2
-  badge: { text: Proposed, variant: caution }
+  badge: { text: Implemented, variant: success }
 ---
 
-:::caution[Proposed API]
-`Amethyst.Core` is not implemented yet; the compiler currently provides `puts` and `print`
-directly. The method names come from the
-[standard library specification](../../reference/standard-library.md#kernel-methods);
-the signatures are drafts.
-:::
-
 ```amethyst
-mixin Amethyst::Kernel
+class Amethyst::Kernel
 ```
 
-`Amethyst::Kernel` is mixed into every object, so its methods can be called anywhere
-without a receiver or an import. To add your own globally available methods, see
-[Extending the Kernel](../../reference/standard-library.md#extending-the-kernel).
+The public static methods of `Amethyst::Kernel` can be called anywhere without a
+receiver or an import. The class is marked
+[`AmethystLibrary`](../runtime/attributes.md#amethystlibrary). To add your own globally
+available methods, see [Extending the Kernel](../../reference/standard-library.md#extending-the-kernel).
 
 ### `puts`
 
@@ -29,7 +23,8 @@ def puts: Void
 ```
 
 Writes `value` followed by a newline. Strings are written as-is; anything else is
-converted with `to_s`. With no argument, writes an empty line.
+converted with `to_s`, which writes `nil` as an empty string and `true` as `True`. With no
+argument, writes an empty line.
 
 ### `print`
 
@@ -45,7 +40,8 @@ Like `puts`, without the trailing newline.
 def p(value: Any): Void
 ```
 
-Writes a developer-oriented representation of `value`, e.g. strings with their quotes.
+Writes `value.inspect`: strings in double quotes with escapes, characters in single
+quotes, `nil` as `nil`, and arrays and hashes as `[1, 2]` and `{"a" => 1}`.
 
 ### `pp`
 
@@ -53,15 +49,17 @@ Writes a developer-oriented representation of `value`, e.g. strings with their q
 def pp(value: Any): Void
 ```
 
-Like `p`, formatted across multiple lines for nested collections.
+Like `p`. Formatting nested collections across multiple lines is not implemented yet.
 
 ### `rand`
 
 ```amethyst
 def rand(n: Int): Int
+def rand: Float
 ```
 
-A random integer from `0` up to, but not including, `n`.
+A random integer from `0` up to, but not including, `n`. With no argument, a random
+`Float` from `0.0` up to, but not including, `1.0`.
 
 ### `sleep`
 
@@ -70,3 +68,26 @@ def sleep(seconds: Float): Void
 ```
 
 Pauses the current thread for `seconds`.
+
+## Methods on every object
+
+The `ObjectExtensions` class adds these to every type:
+
+| Signature | Description |
+|---|---|
+| `to_s: String` | The string form `puts` and string interpolation use. |
+| `inspect: String` | The representation `p` writes. |
+| `responds_to?(name: Symbol): Bool` | Whether the object has a public instance method or property called `name`, under its Amethyst or .NET name. |
+| `send(name: Symbol, *args: Any?): Any?` | Calls the member called `name` by reflection and returns its result. |
+
+## Compiler helpers
+
+The compiler calls these from the code it emits. They are public so that emitted code
+can reach them, and aren't meant to be called directly:
+
+| Method | Purpose |
+|---|---|
+| `Kernel.ToS(value)`, `Kernel.Inspect(value)` | The implementations of `to_s` and `inspect`. |
+| `Kernel.Interpolate(parts)` | Joins the parts of an interpolated string. |
+| `Kernel.CaseEquals(pattern, value)` | The match test for `case`/`when` when the subject's type is `Any`. |
+| `Dynamic.FindMember(type, name)`, `Dynamic.Invoke(target, name, args)` | The reflection lookup behind `responds_to?` and `send`. |

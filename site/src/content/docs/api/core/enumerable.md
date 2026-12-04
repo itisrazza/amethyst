@@ -3,13 +3,14 @@ title: Enumerable[T]
 description: Collection operations for anything that can iterate.
 sidebar:
   order: 1
-  badge: { text: Proposed, variant: caution }
+  badge: { text: Partial, variant: note }
 ---
 
-:::caution[Proposed API]
-`Amethyst.Core` is not implemented yet. The method names come from the
-[standard library specification](../../reference/standard-library.md#enumerablet-mixin);
-the signatures are drafts.
+:::note[Implementation status]
+Every method on this page is implemented, as extension methods on .NET's
+`IEnumerable<T>` in the `EnumerableExtensions` class. Including `Enumerable[T]` in an
+Amethyst type and implementing `each` is not implemented yet: an Amethyst type gets
+these methods by implementing `IEnumerable<T>`.
 :::
 
 ```amethyst
@@ -102,3 +103,39 @@ These require elements, or the block's result, to be
 |---|---|
 | `to_array: Array[T]` | The elements as a new array. |
 | `to_hash[K, V]: Hash[K, V]` | For an enumerable of `Tuple[K, V]` pairs, a hash of those pairs. |
+
+## Other methods
+
+These are implemented but not yet part of the
+[standard library specification](../../reference/standard-library.md#enumerablet-mixin).
+
+| Signature | Description |
+|---|---|
+| `each(&block: (T) -> Void): Void` | Yields each element. |
+| `any?: Bool` | `true` if there is at least one element. |
+| `empty?: Bool` | `true` if there are no elements. |
+| `includes?(item: T): Bool` | `true` if an element equals `item`. |
+| `count(&block: (T) -> Bool): Int` | The number of elements for which the block returns `true`. |
+| `reduce(&block: (T, T) -> T): T` | Folds the elements, starting from the first. Raises on an empty collection. |
+| `reverse: Array[T]` | The elements in reverse order. |
+| `sum: Int` | The sum of an `Int` enumerable. |
+| `sum: Float` | The sum of a `Float` enumerable. |
+| `join(separator: String): String` | The elements converted with `to_s` and joined with `separator`. |
+
+For an enumerable of a value type, such as `Array[Int]`, `first`, `last`, `min`, `max`,
+`min_by` and `max_by` return a nullable value (`Int?`), which is `nil` when the
+collection is empty.
+
+## Indexing
+
+These `[]` overloads extend arrays, strings and hashes:
+
+| Receiver | Signature | Description |
+|---|---|---|
+| `Array[T]` | `[](index: System::Index): T` | The element at `index`; `^1` is the last element. |
+| `Array[T]` | `[](range: Range): Array[T]` | The elements in an integer range. |
+| `Array[T]` | `[](range: System::Range): Array[T]` | The elements in a range with a `^` bound. |
+| `String` | `[](index: System::Index): Char` | The character at `index`. |
+| `String` | `[](range: Range): String` | The characters in an integer range. |
+| `String` | `[](range: System::Range): String` | The characters in a range with a `^` bound. |
+| `Hash[K, V]` | `fetch(key: K): V?` | The value for `key`, or `nil` if there is none. |
