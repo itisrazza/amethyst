@@ -5,8 +5,9 @@ sidebar:
   order: 4
 ---
 
-A `return` or `break` inside a block exits the method that called the block, not just
-the block itself (see [Return Semantics](../../reference/closures.md#return-semantics)).
+Inside a block, `return` exits the method the block was written in, and `break` exits
+the method that yielded to the block. Neither just leaves the block (see
+[Return Semantics](../../reference/closures.md#return-semantics)).
 The compiler implements this with two exceptions. They are an implementation detail of
 emitted code, documented here for anyone reading the IL or calling Amethyst methods that
 take blocks from C#.

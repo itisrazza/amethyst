@@ -17,6 +17,8 @@ Spec files are Starlight pages:
 - Fence Amethyst code as ` ```amethyst `.
 - `:::tip` asides in spec files are jokes and other non-normative asides. Rules belong in the body text, never in an aside.
 
+Jokes go in the guides and other prose pages. The API reference (`site/src/content/docs/api/`) is facts only: no jokes, and every signature and status must match the code. Mark anything not yet implemented (or not yet usable from the compiler) as such.
+
 **Always update the relevant spec file immediately when a design decision is made.** Do not batch updates or defer them to the end of a session.
 
 Sections marked `[TBD]` are open design questions. Sections marked `*(deferred)*` in the overview are intentionally postponed.
