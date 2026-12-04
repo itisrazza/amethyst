@@ -23,3 +23,16 @@
 .hero img {
 	filter: drop-shadow(0 0 2.5rem color-mix(in srgb, var(--sl-color-accent) 45%, transparent));
 }
+
+/* Side-by-side code comparison: <div class="compare"> around two code blocks */
+.compare {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+	gap: 1rem;
+	align-items: start;
+}
+
+.compare > * {
+	margin-top: 0;
+	min-width: 0;
+}

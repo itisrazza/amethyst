@@ -1,0 +1,221 @@
+---
+title: Amethyst for Ruby developers
+description: Familiar syntax, a compiler that reads ahead, and the differences in between.
+---
+
+Amethyst looks like Ruby on purpose: `def`/`end`, blocks, symbols, string
+interpolation, `?` and `!` methods, postfix `if`. Most of your instincts carry over.
+
+The differences come from one decision: the compiler knows the type of everything
+before your program runs. In exchange for writing some types down, you get errors at
+compile time, the speed of compiled .NET code, and the entire .NET ecosystem.
+
+## Hello, world
+
+For now, programs start at a top-level `main` method.
+
+<div class="compare">
+
+```ruby title="Ruby"
+puts "Hello, world!"
+```
+
+```amethyst title="Amethyst"
+def main: Void
+  puts "Hello, world!"
+end
+```
+
+</div>
+
+## Types on methods, inference everywhere else
+
+Method parameters and public return types are annotated. Local variables are inferred,
+as are the return types of private methods.
+
+<div class="compare">
+
+```ruby title="Ruby"
+def greet(name, greeting: "Hello")
+  "#{greeting}, #{name}!"
+end
+
+greet("Ada", greeting: "Kia ora")
+```
+
+```amethyst title="Amethyst"
+def greet(name: String, greeting:: String = "Hello"): String
+  "#{greeting}, #{name}!"
+end
+
+greet("Ada", greeting: "Kia ora")
+```
+
+</div>
+
+:::caution[`name:` is not a keyword argument]
+In a method definition, `name: String` is a _positional_ parameter with a type.
+Keyword parameters use a double colon: `greeting:: String`. Call sites look the same as
+in Ruby. See [Parameter Kinds](reference/methods.md#parameter-kinds).
+:::
+
+## `nil` has to be invited
+
+Types are non-nullable by default. `User?` means "a `User` or `nil`", and the compiler
+won't let you call methods on it until you've checked. `&.` works exactly as it does in
+Ruby.
+
+<div class="compare">
+
+```ruby title="Ruby"
+user = find_user(id)
+puts user.name if user
+city = user&.address&.city
+
+user.name   # NoMethodError at 3am
+```
+
+```amethyst title="Amethyst"
+user = find_user(id)          # User?
+puts user.name if user        # narrowed to User
+city = user&.address&.city    # String?
+
+user.name   # compile error: user may be nil
+```
+
+</div>
+
+## Truthiness, with fewer surprises
+
+Only `nil` and `false` are falsy, as in Ruby. But `if` only accepts a `Bool` or a
+nullable value, so conditions that are always truthy don't compile.
+
+<div class="compare">
+
+```ruby title="Ruby"
+puts "has items" if items.length    # always true, even for 0
+```
+
+```amethyst title="Amethyst"
+puts "has items" if items.length > 0
+```
+
+</div>
+
+## `?` and `!`
+
+`?` methods must return `Bool`. `!` methods _raise on failure_ instead of returning
+`nil` or `false`, the convention Rails uses for `save!`, rather than marking an
+in-place mutation like `upcase!`.
+
+For C# callers, `valid?` compiles to `IsValid()` and `save!` compiles to `Save()`.
+Because `save!` and `save` would both become `Save()`, defining both needs an
+`@[Alias]` to rename one of them. See [.NET Naming Interop](reference/overview.md#net-naming-interop).
+
+## Classes
+
+`attr_accessor` becomes `property`, `attr_reader` becomes `getter`, and `attr_writer`
+becomes `setter`, each with a type. Single inheritance with `<`, `initialize`, `.new`
+and `def self.` are all unchanged.
+
+<div class="compare">
+
+```ruby title="Ruby"
+class User
+  attr_accessor :name
+  attr_reader :age
+
+  def initialize(name, age)
+    @name = name
+    @age = age
+  end
+
+  def self.guest
+    new("Guest", 0)
+  end
+end
+```
+
+```amethyst title="Amethyst"
+class User
+  property name: String
+  getter age: Int
+
+  def initialize(name: String, age: Int)
+    @name = name
+    @age = age
+  end
+
+  def self.guest: User
+    User.new("Guest", 0)
+  end
+end
+```
+
+</div>
+
+`def initialize(@name: String, @age: Int)` declares and assigns both fields in one go.
+And `protected` follows C#: it means "this class and its subclasses", not "any instance
+of this class".
+
+## Blocks
+
+Blocks work the way you expect, including `yield`, `&block`, `&:symbol` and the return
+semantics: `return` leaves the enclosing method, and `next` leaves the block. A method
+that takes a block declares its type.
+
+<div class="compare">
+
+```ruby title="Ruby"
+def apply(items, &block)
+  items.map(&block)
+end
+```
+
+```amethyst title="Amethyst"
+def apply(items: Array[Int], &block: (Int) -> Int): Array[Int]
+  items.map(&block)
+end
+```
+
+</div>
+
+## Modules, split three ways
+
+A Ruby `module` does several jobs. Amethyst gives each job its own keyword.
+
+| Ruby | Amethyst |
+|---|---|
+| `module Billing` as a namespace | [`namespace Billing`](reference/modules.md#namespaces) |
+| `module Greetable` with methods, then `include` | [`mixin Greetable`](reference/modules.md#mixins), then `include` |
+| Duck typing: "anything with an `each`" | [`protocol`](reference/modules.md#protocols) with `implements` |
+| Reopening `class String` | [`extension class String`](reference/modules.md#extensions), visible only where it's imported, much like a refinement |
+
+## Metaprogramming
+
+Classes can't be changed while the program runs. Most of what Ruby does at runtime has
+a compile-time counterpart instead.
+
+| Ruby | Amethyst |
+|---|---|
+| `attr_accessor` | `property`, `getter`, `setter` |
+| Monkey patching | `extension class` |
+| `method_missing` | Opt in with `include DynamicMessages` |
+| `respond_to?` | `responds_to?` (`respond_to?` also works), usually answered at compile time |
+| `send` | `send`, which returns `Any?` |
+| `===` in `case` | Not needed: `when` matches values, types and ranges directly |
+
+See [Metaprogramming](reference/metaprogramming.md) for the details.
+
+## Everything else
+
+| Ruby | Amethyst |
+|---|---|
+| `[]` | `[]` when the type is clear, otherwise `[] of String` |
+| `{}` | `{} of Symbol => String` when the type isn't clear |
+| `StandardError`, `RuntimeError` | .NET exceptions ending in `Exception`. `raise "oops"` raises a `RuntimeException` |
+| `begin`/`rescue`/`else`/`ensure`/`retry` | Unchanged |
+| `Gemfile` | [`project.am`](reference/project-system.md), managed with `am add` |
+| Gems | Any NuGet package |
+| `require "json"` | `use System::Text::Json` |
+| `CONSTANT = 1` | `ALL_CAPS = 1`; constants are names in all caps |

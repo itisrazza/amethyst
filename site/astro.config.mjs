@@ -31,7 +31,7 @@ export default defineConfig({
 			expressiveCode: { shiki: { langs: [amethystGrammar] } },
 			plugins: [starlightLinksValidator()],
 			sidebar: [
-				{ label: 'Start here', items: ['getting-started'] },
+				{ label: 'Start here', items: ['getting-started', 'for-csharp-developers', 'for-ruby-developers'] },
 				{ label: 'Language reference', items: [{ autogenerate: { directory: 'reference' } }] },
 				{
 					label: 'API reference',

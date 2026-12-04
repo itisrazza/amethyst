@@ -127,6 +127,8 @@ dotnet hello.dll
 ## Next steps
 
 - Read the [language overview](reference/overview.md) for the design goals and ethos.
+- Coming from another language? Read [Amethyst for C# developers](for-csharp-developers.mdx)
+  or [Amethyst for Ruby developers](for-ruby-developers.mdx).
 - [Types](reference/types.md), [Methods](reference/methods.md) and
   [Blocks and Closures](reference/closures.md) cover the everyday parts of the language.
 - The [API reference](api/index.md) documents the libraries every Amethyst program can use.
