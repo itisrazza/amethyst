@@ -250,6 +250,11 @@ let ``newline after expression is significant`` () =
     Assert.Contains(Newline, result)
 
 [<Fact>]
+let ``newline after paren-less new is significant`` () =
+    let result = kinds "Box.new\nputs"
+    Assert.Contains(Newline, result)
+
+[<Fact>]
 let ``newline after operator is NOT significant`` () =
     let result = kinds "x +\ny"
     Assert.DoesNotContain(Newline, result)

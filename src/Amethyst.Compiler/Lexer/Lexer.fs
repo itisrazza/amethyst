@@ -450,7 +450,7 @@ let private readIdent (s: LexerState) (firstChar: char) : TokenKind =
 let private endsStatement = function
     | Ident _ | IntLit _ | FloatLit _ | StringLit _ | RawStringLit _ | CharLit _
     | SymbolLit _ | RegexLit _ | TrueLit | FalseLit | NilLit
-    | KwEnd | KwBreak | KwNext | KwReturn | KwRetry | KwSelf | KwSuper
+    | KwEnd | KwBreak | KwNext | KwReturn | KwRetry | KwSelf | KwSuper | KwNew
     | RParen | RBracket | RBrace
     | KwTrue | KwFalse | KwNil -> true
     | _ -> false
