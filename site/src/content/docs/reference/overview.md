@@ -54,15 +54,49 @@ and reward the writer. The following features are preserved from Ruby with this 
 
 ## .NET Naming Interop
 
-Amethyst method names are mangled for .NET consumers:
+Amethyst method names are mangled for .NET consumers, following .NET's own naming
+habits where one exists.
 
-- `name?` methods return `Bool` unless annotated otherwise, and compile as `IsName`
-  (strip `?`, prefix `Is`). Names that already start with `has`, `can`, `should`,
-  `will`, `must` or `needs` keep that prefix instead: `has_error?` compiles as
-  `HasError`
-- `name!` methods compile as `Name` (strip `!`) when no `name` method exists
-- If `name!` and `name` both exist, the compiler emits an error — the user must
-  resolve the collision manually with `@[Alias("...")]`
+### `?` methods
+
+`name?` methods return `Bool` unless annotated otherwise. The compiled name depends
+on the return type:
+
+| Return type | Compiled name | Example |
+|---|---|---|
+| `Bool` | `IsName` | `valid?` → `IsValid` |
+| `T?` | `NameOrDefault` | `first?` → `FirstOrDefault` |
+| Anything else | `NameQuestion` | `size?` → `SizeQuestion` |
+
+For `Bool` returns, names that already start with `has`, `can`, `should`, `will`,
+`must` or `needs` keep that prefix instead of gaining `Is`: `has_error?` compiles as
+`HasError`.
+
+### `!` methods
+
+`!` marks one of two things: a method that raises instead of returning `nil` or
+`false`, or a method that changes its receiver in place instead of returning a new
+value. A `name!` with no matching `name` compiles as `Name`. When both exist, the
+compiler picks the names from their return types, checking these rules in order:
+
+| Pair | Rule | Compiled names |
+|---|---|---|
+| Raises | `name` returns `T?` or `Bool`, and `name!` returns `T` or `Void` | `name` → `TryName`, `name!` → `Name` |
+| In place | `name!` returns `Void` | `name` → `Name`, `name!` → `NameInPlace` |
+| Neither | — | `name` → `Name`, `name!` → `NameBang` |
+
+```amethyst
+def find(id: Int): User?   # TryFind
+def find!(id: Int): User   # Find
+
+def sort: Array[T]         # Sort
+def sort!: Void            # SortInPlace
+```
+
+In-place `!` methods return `Void`, unlike Ruby's, which return `nil` when nothing
+changed.
+
+`@[Alias("...")]` overrides any generated name.
 
 ## Status
 

@@ -154,7 +154,8 @@ Do not re-open these without explicit user direction.
 - Both `{ }` and `do/end` block forms are equivalent
 - `return` inside a block is non-local (via `ControlFlowReturnException`); `return` inside `->` is local
 - `?` methods return `Bool` when the return type is omitted (any visibility); an explicit annotation may choose another type; compile to `IsName`
-- `!` methods compile to `Name` (strip `!`); collision with non-`!` variant is a compile error
+- `!` methods compile to `Name` (strip `!`) when alone; with a non-`!` twin the pair becomes `TryName`/`Name` (raising), `Name`/`NameInPlace` (in place) or `Name`/`NameBang` (neither) — see overview.md
+- Non-`Bool` `?` methods compile to `NameOrDefault` (`T?` return) or `NameQuestion`
 - Last expression is implicit return value
 - Public/protected/internal methods: omitting return type implies `Nil` (no warning/error); return types are never inferred
 - Private methods: return type inferred from last expression; error if type is not concrete (AM3006)

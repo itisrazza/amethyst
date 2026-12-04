@@ -76,8 +76,10 @@ end
 
 ## `!` Method Convention
 
-Methods ending in `!` signal that they raise on failure rather than returning a
-safe/nil value. The non-`!` variant should return `nil` or `false` instead:
+Methods ending in `!` either raise on failure or change their receiver in place.
+For the raising kind, the non-`!` variant returns `nil` or `false` instead. In C#,
+the pair compiles as `TrySave` and `Save` (see
+[.NET Naming Interop](overview.md#net-naming-interop)):
 
 ```amethyst
 def save(): Bool          # returns false on failure
