@@ -10,9 +10,8 @@ struct Amethyst::Runtime::Result[T, E]
 ```
 
 Either a success value of type `T` or an error of type `E`. `Result` is an ordinary
-generic struct with no special syntax; see
-[Error Handling](../../reference/error-handling.md#result-type) for when to use it
-instead of exceptions.
+generic struct with no special syntax. It is not part of the language specification;
+Amethyst reports errors with [exceptions](../../reference/error-handling.md).
 
 ```amethyst
 def divide(a: Int, b: Int): Result[Int, String]
