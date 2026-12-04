@@ -92,14 +92,14 @@ public static class EnumerableExtensions
     public static T? MaxBy<T, K>(this IEnumerable<T> source, Func<T, K> block) =>
         Enumerable.MaxBy(source, block);
 
-    [AmethystName("sort")]
+    [AmethystName("sort"), AmethystPreferred]
     public static List<T> Sort<T>(this IEnumerable<T> source) => source.Order().ToList();
 
     [AmethystName("sort_by")]
     public static List<T> SortBy<T, K>(this IEnumerable<T> source, Func<T, K> block) =>
         source.OrderBy(block).ToList();
 
-    [AmethystName("reverse")]
+    [AmethystName("reverse"), AmethystPreferred]
     public static List<T> Reverse<T>(this IEnumerable<T> source) => Enumerable.Reverse(source).ToList();
 
     [AmethystName("group_by")]

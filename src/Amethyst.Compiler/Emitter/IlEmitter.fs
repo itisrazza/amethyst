@@ -711,6 +711,16 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
     // -----------------------------------------------------------------------
 
     member this.Emit (ctx: FnCtx) (e: BExpr) : unit =
+        this.EmitInner ctx e
+        if e.T = TNever then
+            // a call to a `Never` method returns in IL terms: mark what follows as unreachable
+            let body = ctx.Method.Body.Instructions
+            let lastOp = if body.Count = 0 then OpCodes.Nop else body.[body.Count - 1].OpCode
+            if lastOp <> OpCodes.Throw && lastOp <> OpCodes.Rethrow && lastOp <> OpCodes.Leave && lastOp <> OpCodes.Br then
+                ctx.IL.Emit(OpCodes.Ldnull)
+                ctx.IL.Emit(OpCodes.Throw)
+
+    member this.EmitInner (ctx: FnCtx) (e: BExpr) : unit =
         let il = ctx.IL
         let gm = ctx.GM
         match e.K with

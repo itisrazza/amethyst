@@ -91,6 +91,8 @@ type Slot =
     | SVariadic of ArgSpec list
     | SKwHash of (string * ArgSpec) list
     | SDefault of DefaultSpec
+    /// A keyword parameter taken from a `**hash` argument (the default when the key is missing)
+    | SFromHash of hash: BExpr * key: string * fallback: DefaultSpec
     | SNull
 
 // --- Scopes ------------------------------------------------------------------
@@ -205,6 +207,8 @@ type Binder(program: Program, defaultNullSafety: bool) =
         finally
             suppress <- suppress - 1
     member _.IsQuiet = suppress > 0
+    /// Errors reported so far (including suppressed ones)
+    member _.ErrorCount = suppressedErrors + (diags |> Seq.filter (fun d -> d.Severity = Severity.Error) |> Seq.length)
     member _.NewId () =
         nextId <- nextId + 1
         nextId
@@ -701,10 +705,16 @@ type Binder(program: Program, defaultNullSafety: bool) =
             | VisibilityBlock (v, _, _) -> vis <- v
             | MethodDecl m ->
                 let v = if m.Visibility = Public then vis else m.Visibility
+                // `@[Alias("name")]` works like `alias name, method`
+                for a in m.Attributes do
+                    match a with
+                    | { Name = "Alias"; Args = [StringLiteral ([TextPart alias], _)] } -> (this.AliasesOf u).[alias] <- m.Name
+                    | { Name = "Alias" } -> this.Err a.Span "@[Alias] takes the other name as a string"
+                    | _ -> ()
                 if not (isNull fromMixin) && m.IsAbstract then
                     () // `requires def`: the including type provides it
-                elif not (isNull fromMixin) && (m.IsStatic <> asStatic) then
-                    ()
+                elif not (isNull fromMixin) && m.IsStatic then
+                    () // a mixin's own class methods stay with the mixin
                 else
                     let m = if asStatic then { m with IsStatic = true } else m
                     let ms = this.DeclareMethod u env m v
@@ -731,6 +741,7 @@ type Binder(program: Program, defaultNullSafety: bool) =
                           Attributes = []; Span = declSpan d }
                 this.DeclareProperty u env p false
             | AliasDecl (newName, orig, _) -> (this.AliasesOf u).[newName] <- orig
+
             | ExprStatement (Call (None, "method_missing", _, _, _, _)) -> u.DynamicMessages <- true
             | _ -> ()
 
@@ -796,6 +807,12 @@ type Binder(program: Program, defaultNullSafety: bool) =
                     this.DeclareMembers u env ms mu asStatic
                 | _ -> ()
             for mu, args in List.ofSeq u.Includes do copy mu args false
+            match d with
+            | MixinDecl md when md.Members |> List.exists (function ExtendDecl ([SelfType], _) -> true | _ -> false) ->
+                // `extend self`: the mixin's methods are also class methods of the mixin
+                let ms = md.Members |> List.filter (function MethodDecl m -> not m.IsAbstract | _ -> false)
+                this.DeclareMembers u (this.TypeEnvOf u) ms u true
+            | _ -> ()
             for m in members do
                 match m with
                 | ExtendDecl (ts, _) ->
@@ -1312,6 +1329,9 @@ type Binder(program: Program, defaultNullSafety: bool) =
         | TFunc (ps, r, recv), TFunc (qs, s, recv2) when ps.Length = qs.Length && ps = qs && recv = recv2 ->
             if r = s then Some 0
             elif s = TVoid || s = TNil then Some 1
+            elif isReferenceType r && isReferenceType (stripNullable s) then
+                // delegate return types are covariant for reference types
+                this.ConvCost r s |> Option.map (fun c -> c + 1)
             else None
         | TFunc _, TNet (t, []) when t = typeof<Delegate> || t = typeof<obj> -> Some 10
         | TArr e, TNet (l, [e2]) when l = typedefof<List<_>> && e = e2 -> Some 4
@@ -1412,8 +1432,10 @@ type Binder(program: Program, defaultNullSafety: bool) =
     member this.MatchSlots (c: Cand) (args: ArgSpec list) : Slot list option =
         let positional = ResizeArray(args |> List.filter (fun a -> a.Label.IsNone && not a.IsBlock))
         let keywords = Dictionary<string, ArgSpec>()
+        let mutable doubleSplat = None
         for a in args do
             match a.Label with
+            | Some "**" -> doubleSplat <- (match a.Arg with PBound h -> Some h | _ -> None)
             | Some l -> keywords.[l] <- a
             | None -> ()
         let mutable block = args |> List.tryFind (fun a -> a.IsBlock)
@@ -1445,6 +1467,7 @@ type Binder(program: Program, defaultNullSafety: bool) =
                         let a = keywords.[p.PName]
                         keywords.Remove p.PName |> ignore
                         SArg a
+                    elif doubleSplat.IsSome then SFromHash (doubleSplat.Value, p.PName, p.PDefault)
                     else
                         match p.PDefault with
                         | NoDefault -> ok <- false; SNull
@@ -1515,6 +1538,7 @@ type Binder(program: Program, defaultNullSafety: bool) =
                 match s with
                 | SArg { Arg = PBound e } -> if not (unify vars p.PType e.T) then ok <- false
                 | SArg { Arg = PRef e } -> unify vars p.PType e.T |> ignore
+                | SFromHash (h, _, _) -> unify vars p.PType (Binder.HashValueType h.T) |> ignore
                 | SVariadic items ->
                     let el = this.ElemOfVariadic p.PType
                     for it in items do
@@ -1588,6 +1612,7 @@ type Binder(program: Program, defaultNullSafety: bool) =
                                 | _ -> ()
                             cost <- cost + 1
                         | SDefault _ -> cost <- cost + 1
+                        | SFromHash (h, _, _) -> add (this.ConvCost (Binder.HashValueType h.T) pt)
                         | _ -> ())
                     if ok then Some (cost, vars |> Array.map Option.get |> List.ofArray, slots) else None
 
@@ -1627,14 +1652,31 @@ type Binder(program: Program, defaultNullSafety: bool) =
                 let vt = match pt with TNet (_, [_; v]) -> v | _ -> tObject
                 mk (BNewDict (tSymbol, vt, items |> List.map (fun (k, a) ->
                         mk (BSymbol k) tSymbol sp, this.Coerce (this.BindLazy ctx a vt true) vt))) pt sp
-            | SDefault d ->
+            | SDefault d -> this.DefaultArg ctx d pt sp
+            | SFromHash (h, key, d) ->
+                let ht = h.T
+                let keyE = mk (BSymbol key) tSymbol sp
+                let getItem = typedefof<Dictionary<_, _>>.GetMethod("get_Item")
+                let value = this.Coerce (mk (BCall (Some h, MNet (getItem, ht, []), [keyE], true)) (Binder.HashValueType ht) sp) pt
                 match d with
-                | NetDefault null | NoDefault -> if isValueType pt && not (isNullable pt) then mk BDefault pt sp else mk (BConst null) pt sp
-                | NetDefault v ->
-                    let v = if v.GetType().IsEnum then Convert.ChangeType(v, Enum.GetUnderlyingType(v.GetType())) else v
-                    mk (BConst v) pt sp
-                | UserDefault e -> this.Coerce (this.Bind ctx e (Some pt)) pt
+                | NoDefault -> value
+                | _ ->
+                    let contains = typedefof<Dictionary<_, _>>.GetMethod("ContainsKey")
+                    mk (BIf (mk (BCall (Some h, MNet (contains, ht, []), [keyE], true)) tBool sp, value, this.DefaultArg ctx d pt sp)) pt sp
             | SNull -> mk (BConst null) pt sp)
+
+    member this.DefaultArg (ctx: Ctx) (d: DefaultSpec) (pt: ResolvedType) (sp: SourceSpan) : BExpr =
+        match d with
+        | NetDefault null | NoDefault -> if isValueType pt && not (isNullable pt) then mk BDefault pt sp else mk (BConst null) pt sp
+        | NetDefault v ->
+            let v = if v.GetType().IsEnum then Convert.ChangeType(v, Enum.GetUnderlyingType(v.GetType())) else v
+            mk (BConst v) pt sp
+        | UserDefault e -> this.Coerce (this.Bind ctx e (Some pt)) pt
+
+    static member HashValueType (t: ResolvedType) =
+        match stripNullable t with
+        | TNet (d, [_; v]) when d = typedefof<Dictionary<_, _>> -> v
+        | _ -> TError
 
     /// Picks the best applicable candidate. Returns None when none applies.
     member this.Pick (ctx: Ctx) (cands: Cand list) (recvT: ResolvedType option) (args: ArgSpec list) (typeArgs: ResolvedType list) =
@@ -1718,12 +1760,21 @@ type Binder(program: Program, defaultNullSafety: bool) =
                     else
                         let va : ResolvedType option array = Array.create c.NVars None
                         if typeArgs.Length = c.NVars then typeArgs |> List.iteri (fun i t -> va.[i] <- Some t)
+                        match recvT with
+                        | Some rt when c.IsExtension -> unify va c.SelfType rt |> ignore
+                        | _ -> ()
                         List.zip c.Params slots |> List.iter (fun (p, s) ->
                             match s with
                             | SArg { Arg = PBound e } -> unify va p.PType e.T |> ignore
                             | _ -> ())
                         va |> Array.map (fun v -> defaultArg v TError) |> List.ofArray
-                this.MakeCall ctx c vars slots recv sp
+                let before = this.ErrorCount
+                let r = this.MakeCall ctx c vars slots recv sp
+                if this.ErrorCount = before then
+                    // nothing specific to report: say what failed
+                    this.Err sp ("Cannot call '" + name + "' on '" + recvDesc + "' with these arguments")
+                    mk BNop TError sp
+                else r
             | _ ->
                 let argDesc =
                     args |> List.map (fun a ->
@@ -2406,6 +2457,11 @@ type Binder(program: Program, defaultNullSafety: bool) =
 
     member this.Destructure (ctx: Ctx) (targets: DestructureTarget list) (value: BExpr) (fresh: bool) : BExpr =
         let sp = value.Span
+        // a class can take part by defining `deconstruct`
+        let value =
+            match value.T with
+            | TUser _ when not (this.MemberCands value.T "deconstruct" false).IsEmpty -> this.CallMember ctx value "deconstruct" [] sp
+            | _ -> value
         let tmp = this.Temp ctx value.T
         let n = targets.Length
         let splat = targets |> List.tryFindIndex (function SplatTarget _ -> true | _ -> false)
@@ -2530,6 +2586,12 @@ type Binder(program: Program, defaultNullSafety: bool) =
         | VarMultiAssign (targets, value, sp) -> this.BindMultiAssign ctx targets value true sp
         | HashDestructure (pairs, value, sp) ->
             let v = this.Bind ctx value None
+            // `deconstruct_keys(*keys)` gives a hash of the requested keys
+            let v =
+                match v.T with
+                | TUser _ when not (this.MemberCands v.T "deconstruct_keys" false).IsEmpty ->
+                    this.CallMember ctx v "deconstruct_keys" (pairs |> List.map (fun (k, _) -> mk (BSymbol k) tSymbol sp)) sp
+                | _ -> v
             let tmp = this.Temp ctx v.T
             let src = mk (BLocal tmp) v.T sp
             let assigns =
@@ -2734,7 +2796,7 @@ type Binder(program: Program, defaultNullSafety: bool) =
             | PosArg e -> spec None (if isLazy e then PLazy e else PBound (this.Bind ctx e None)) false false (exprSpan e)
             | KwArg (l, e) -> spec (Some l) (if isLazy e then PLazy e else PBound (this.Bind ctx e None)) false false (exprSpan e)
             | SplatArg e -> spec None (PBound (this.Bind ctx e None)) true false (exprSpan e)
-            | DoubleSplatArg e -> spec None (PBound (this.Bind ctx e None)) true false (exprSpan e)
+            | DoubleSplatArg e -> spec (Some "**") (PBound (this.Bind ctx e None)) true false (exprSpan e)
             | OutArg (n, sp) -> spec None (POut (n, sp)) false false sp
             | RefArg e -> spec None (PRef (this.Bind ctx e None)) false false (exprSpan e)
         let specs = args |> List.map fromArg
@@ -3283,6 +3345,11 @@ type Binder(program: Program, defaultNullSafety: bool) =
             match enumCase with
             | Some v -> (if isValueType st then mk (BCompare ("==", this.Coerce subj st, v)) tBool sp else this.EqualsExpr ctx subj v sp), None
             | None -> this.CondOf (this.CallMember ctx subj n [] sp), None
+        | RangeLiteral _ when not (isNumeric st || st = tChar) ->
+            // a subject of another type (`Any`): Ruby's `===` at run time
+            let r = this.Bind ctx p None
+            let ce = typeof<Amethyst.Kernel>.GetMethod("CaseEquals")
+            mk (BCall (None, MNet (ce, net typeof<Amethyst.Kernel>, []), [this.ConvNode r (TNullable tObject); this.ConvNode subj (TNullable tObject)], false)) tBool sp, None
         | RangeLiteral (lo, hi, excl, _) ->
             let l = this.Bind ctx lo (Some st)
             let h = this.Bind ctx hi (Some st)
@@ -3642,8 +3709,8 @@ type Binder(program: Program, defaultNullSafety: bool) =
         for kv in List.ofSeq staticInits do kv.Key.Methods.Add kv.Value
         let attrs = Dictionary<obj, AttrData list>(HashIdentity.Reference)
         let resolveAll (key: obj) (owner: UserType) (list: Attribute list) =
-            // `@[Property]` is read by the compiler (a method exposed as a property), not emitted
-            let r = list |> List.filter (fun a -> a.Name <> "Property") |> List.choose (this.ResolveAttribute owner)
+            // `@[Property]` and `@[Alias]` are read by the compiler (a method exposed as a property), not emitted
+            let r = list |> List.filter (fun a -> a.Name <> "Property" && a.Name <> "Alias") |> List.choose (this.ResolveAttribute owner)
             if not r.IsEmpty then attrs.[key] <- r
         for u in List.ofSeq types do
             resolveAll u u u.Attributes
