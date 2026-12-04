@@ -18,9 +18,10 @@ else
 end
 ```
 
-`if` accepts only two types as a condition:
+`if` accepts only these types as a condition:
 
 - `Bool` — `true` or `false`
+- `Bool?` — falsy when `nil` or `false`, truthy when `true`
 - `Any?` — falsy when `nil`, truthy otherwise (nil check)
 
 Any other type is a compile error. This keeps truthiness predictable.
@@ -33,6 +34,9 @@ user: User? = find_user(id)
 if user            # ok — Any? (nil check)
   user.name        # compiler narrows user to User (non-nullable) inside this branch
 end
+
+flag: Bool? = lookup_flag
+if flag            # ok — Bool? (falsy when nil or false)
 
 if "hello"         # compile error — String is not Bool or Any?
 ```

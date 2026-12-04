@@ -46,7 +46,8 @@ and reward the writer. The following features are preserved from Ruby with this 
 - **`?` and `!` method naming** — `valid?`, `save!` are idiomatic
 - **Fluent chaining** — APIs are designed to chain naturally
 - **Enumerable builtins** — `map`, `select`, `reduce`, `any?`, `all?` etc. are built in
-- **Truthiness** — only `nil` and `false` are falsy; everything else is truthy
+- **Truthiness** — only `nil` and `false` are falsy. Conditions must be `Bool` or
+  nullable; `if "hello"` is a compile error
 - **String interpolation** — `"Hello, #{name}!"`
 - **Symbols** — `:role`, `:name` as lightweight identifiers
 - **Destructuring** — `a, b = [1, 2]`, `first, *rest = array`
