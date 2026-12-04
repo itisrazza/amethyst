@@ -77,7 +77,7 @@ src/Amethyst.Compiler/
     Lexer.fs        — source → Token list
   Parser/
     Ast.fs          — all AST node DUs (Expr, Decl, TypeRef, etc.); contract for all passes
-    ParseError.fs   — error codes AM2001–AM2010
+    ParseError.fs   — error codes AM2001–AM2003
     Parser.fs       — recursive descent: Token list → Program
   TypeChecker/
     Types.fs        — ResolvedType DU + displayName
@@ -184,8 +184,8 @@ Do not re-open these without explicit user direction.
 
 | Phase | Status |
 |---|---|
-| Lexer (Token.fs, Lexer.fs) | Complete — full test suite passing |
-| Parser (Ast.fs, Parser.fs) | Complete — full test suite passing |
+| Lexer (Token.fs, Lexer.fs) | Mostly complete — no ternary `?`, no numeric suffixes (`2L`) |
+| Parser (Ast.fs, Parser.fs) | Mostly complete — typed locals (`x: Int = 0`) are a parse error |
 | Type checker | Partial — locals, top-level methods, classes with properties, operators, conditions |
 | IL emitter | Partial — top-level methods, classes (properties, constructors, instance methods), if/unless/while/until/loop, numeric widening, string concat; everything else reports AM4001 |
 | `am check` CLI | Working |
