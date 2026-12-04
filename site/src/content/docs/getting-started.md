@@ -131,10 +131,10 @@ Congratulations: you've written .NET without opening Visual Studio. Treat yourse
 ## Next steps
 
 - Read the [language overview](reference/overview.md) for the design goals and ethos.
-- Coming from another language? Read [Amethyst for C# developers](for-csharp-developers.mdx),
-  [Amethyst for Ruby developers](for-ruby-developers.mdx),
-  [Amethyst for Crystal developers](for-crystal-developers.mdx) or
-  [Amethyst for F# developers](for-fsharp-developers.mdx).
+- Coming from another language? There are guides for
+  [C#](for-csharp-developers.mdx), [F#](for-fsharp-developers.mdx),
+  [Visual Basic](for-visual-basic-developers.mdx), [C++/CLI](for-cpp-cli-developers.mdx),
+  [Ruby](for-ruby-developers.mdx) and [Crystal](for-crystal-developers.mdx) developers.
 - [Type-safe builders](guides/type-safe-builders.md) shows how to write Ruby-style DSLs
   the compiler can check.
 - [Amethyst on the Rocks](rocks/index.md) is the web framework, if you're feeling
