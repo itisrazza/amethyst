@@ -7,7 +7,7 @@ obj/
 
 # NuGet
 *.nupkg
-packages/
+/packages/
 
 # Rider / JetBrains
 .idea/
