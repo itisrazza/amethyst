@@ -144,7 +144,7 @@ stack = Stack[Int].new   # explicit form — required when no argument provides 
 | `Array[T]` | `System.Collections.Generic.List<T>` |
 | `Hash[K, V]` | `System.Collections.Generic.Dictionary<K, V>` |
 | `Tuple[T1, T2, ...]` | `System.ValueTuple<T1, T2, ...>` |
-| `Range` | `System.Range` |
+| `Range` | `Amethyst.Runtime.Range` (see [Range Literals](literals.md#range-literals)) |
 | `Regex` | `System.Text.RegularExpressions.Regex` |
 
 ## Numeric Coercions

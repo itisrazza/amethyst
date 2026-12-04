@@ -235,8 +235,9 @@ Ruby-style `%w` and `%i` for compact list literals:
 1...10   # exclusive range  — Range (end not included)
 ```
 
-Range literals map to `System.Range` and are value types. `start` and `end` are
-both `Int`:
+Ranges are an Amethyst type, not `System.Range`: `System.Range` has no inclusive form,
+cannot be enumerated, and stores `Index` values rather than numbers. Range values are
+value types. `start` and `end` are both `Int`:
 
 ```amethyst
 r = 1..10
@@ -265,6 +266,11 @@ array[1..^1]    # all but first and last — Range
 ```
 
 `^n` compiles to `System.Index.FromEnd(n)`.
+
+### Open Questions [TBD]
+
+- Element types other than `Int` (`Long`, `Float`, `Char`)
+- How a range converts to `System.Range` when passed to a .NET method or subscript
 
 ### Character Ranges
 
