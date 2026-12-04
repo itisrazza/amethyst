@@ -296,7 +296,7 @@ take or return pointers are called from C# exactly as if they were written in C#
 
 ```amethyst
 def clear(values: Pointer[Int], count: Int): Void
-  # ...
+  Native.clear(values, count)
 end
 ```
 
@@ -305,18 +305,32 @@ end
 void Clear(int* values, int count)
 ```
 
+Amethyst code can **pass pointers through, but not use them**. A `Pointer[T]` value can be
+received as a parameter, stored in a local, field or property, passed to another method
+(Amethyst or .NET), and returned. Amethyst has no syntax for taking an address,
+dereferencing, pointer arithmetic or pinning. Code that needs any of these belongs in C#,
+and Amethyst calls it:
+
+```amethyst
+def clear_buffer(buffer: NativeBuffer): Void
+  values = buffer.data          # Pointer[Int], from C#
+  Native.clear(values, buffer.length)   # C# does the unsafe work
+end
+```
+
+Because Amethyst code never touches the memory behind a pointer, there is no `unsafe`
+marker and no project setting to opt in.
+
 ### Open Questions [TBD]
 
-- Whether code that uses pointers must be marked unsafe, and how (a keyword, or a
-  project setting like C#'s `AllowUnsafeBlocks`)
-- Syntax for taking an address, dereferencing, and pointer arithmetic
-- Pinning managed objects (C#'s `fixed`)
-- Which types `T` may be
-- Whether a null pointer is falsy in conditions
+- Which types `T` may be (C# allows unmanaged types only)
+- Whether a pointer can be compared with `nil`, and whether a null pointer is falsy in
+  conditions
 
 :::tip[Here be dragons]
 `Pointer[T]` is how you tell the garbage collector you'd like to handle this one
-yourself. The garbage collector wishes you luck.
+yourself. The garbage collector wishes you luck. Amethyst, wisely, hands it straight
+to C# and backs away slowly.
 :::
 
 ---
