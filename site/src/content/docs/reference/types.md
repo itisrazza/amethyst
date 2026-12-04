@@ -269,6 +269,38 @@ In .NET IL, `Never`-returning methods are marked with `[DoesNotReturn]`.
 
 ---
 
+## Pointers
+
+`Pointer[T]` is an unsafe pointer to a `T`. It compiles to C#'s `T*`, so methods that
+take or return pointers are called from C# exactly as if they were written in C#:
+
+```amethyst
+def clear(values: Pointer[Int], count: Int): Void
+  # ...
+end
+```
+
+```csharp
+// as C# sees it
+void Clear(int* values, int count)
+```
+
+### Open Questions [TBD]
+
+- Whether code that uses pointers must be marked unsafe, and how (a keyword, or a
+  project setting like C#'s `AllowUnsafeBlocks`)
+- Syntax for taking an address, dereferencing, and pointer arithmetic
+- Pinning managed objects (C#'s `fixed`)
+- Which types `T` may be
+- Whether a null pointer is falsy in conditions
+
+:::tip[Here be dragons]
+`Pointer[T]` is how you tell the garbage collector you'd like to handle this one
+yourself. The garbage collector wishes you luck.
+:::
+
+---
+
 ## Self Type
 
 `self` in a type position refers to the type in which the method is *declared* — not

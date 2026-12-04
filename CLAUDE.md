@@ -173,6 +173,7 @@ Do not re-open these without explicit user direction.
 - `snake_case` ↔ `PascalCase` mapping is transparent; exact match wins on collision
 - `async`/`await` as first-class keywords; return type is written unwrapped (`String` not `Task[String]`)
 - `out`/`ref` are explicit keywords at call sites only
+- Unsafe pointers are `Pointer[T]`, compiled to C#'s `T*`
 
 ## Implementation Status
 

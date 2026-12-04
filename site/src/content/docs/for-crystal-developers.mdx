@@ -204,6 +204,7 @@ Until it is, Crystal wins this one outright.
 | `shard.yml` and shards | [`project.am`](reference/project-system.md) and NuGet packages |
 | `require "json"` | `use System::Text::Json` |
 | `lib` bindings to C libraries | [.NET interop](reference/interop.md) with any .NET assembly |
+| `Pointer(Int32)` | [`Pointer[Int]`](reference/types.md#pointers), which compiles to C#'s `int*` |
 | `case … in`, checked for exhaustiveness | [`case`/`when`](reference/control-flow.md#case--when), which matches values, types and ranges and isn't checked for exhaustiveness |
 | `struct`, which can inherit from an abstract struct | [`struct`](reference/structs.md), which can't inherit at all |
 | Fibers, `spawn` and `Channel` | [`async`/`await`](reference/interop.md#async--await) on .NET tasks |
