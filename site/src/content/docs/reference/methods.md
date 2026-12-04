@@ -75,6 +75,20 @@ private def helper(x: Int): Int
 end
 ```
 
+### Predicate Methods
+
+A method whose name ends in `?` returns `Bool` when its return type is omitted,
+whatever its visibility. An explicit annotation overrides this:
+
+```amethyst
+def valid?               # Bool
+  @errors.empty?
+end
+
+def []?(index: Int): T?  # explicit — returns T?
+end
+```
+
 :::tip[Saying goodbye]
 `return` is still available for those who like to say goodbye explicitly.
 :::

@@ -112,7 +112,7 @@ Token list            Program (Decl list)      CheckResult              Assembly
 **String interpolation:** The lexer produces a flat segment list: `Text | InterpolationStart | Text(inner source) | InterpolationEnd`. `buildStringParts` in Parser.fs sub-lexes the inner source to get the interpolation expression.
 
 **Name mangling** (`NameMangler.fs`):
-- `valid?` → `IsValid` (bool return required); `has_error?` → `HasError` (prefix `Has/Is/Can/Should/Will/Must/Needs` preserved)
+- `valid?` → `IsValid` (`Bool` return unless annotated); `has_error?` → `HasError` (prefix `Has/Is/Can/Should/Will/Must/Needs` preserved)
 - `save!` → `Save`; plain `save_user` → `SaveUser`
 - `propertyAccessors "name"` → `("Name", "get_Name", "set_Name")`
 
@@ -153,7 +153,7 @@ Do not re-open these without explicit user direction.
 **Methods and closures**
 - Both `{ }` and `do/end` block forms are equivalent
 - `return` inside a block is non-local (via `ControlFlowReturnException`); `return` inside `->` is local
-- `?` methods must return `Bool`; compile to `IsName`
+- `?` methods return `Bool` when the return type is omitted (any visibility); an explicit annotation may choose another type; compile to `IsName`
 - `!` methods compile to `Name` (strip `!`); collision with non-`!` variant is a compile error
 - Last expression is implicit return value
 - Public/protected/internal methods: omitting return type implies `Nil` (no warning/error); return types are never inferred

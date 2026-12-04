@@ -66,9 +66,8 @@ mixin DynamicMessages
   requires def method_missing(name: Symbol, *args: Any): Any
 
   # Optional — declare which dynamic messages this object responds to.
-  # Returns true/false if known, nil if unknown.
-  def responds_to?(name: Symbol): Bool?
-    nil
+  def responds_to?(name: Symbol): Bool
+    false
   end
 end
 ```
@@ -86,7 +85,7 @@ class Proxy
     @target.send(name, *args)
   end
 
-  def responds_to?(name: Symbol): Bool?
+  def responds_to?(name: Symbol): Bool
     @target.responds_to?(name)
   end
 end
@@ -134,8 +133,9 @@ end
 Supported operators: `+`, `-`, `*`, `/`, `%`, `**`, `==`, `!=`, `<`, `>`, `<=`, `>=`,
 `<=>`, `[]`, `[]=`, `<<`, `>>`, `&`, `|`, `^`, `~`, `!`
 
-A `[]?` method (nil-returning subscript) can be defined following the standard `?`
-naming convention, and called as `obj.[]?(i)`. The shorthand `obj[i]?` is **not**
+A `[]?` method (nil-returning subscript) can be defined with an explicit nullable
+return type (see [Predicate Methods](methods.md#predicate-methods)), and called as
+`obj.[]?(i)`. The shorthand `obj[i]?` is **not**
 valid syntax — the `?` suffix on a subscript call is a compile error.
 
 ---

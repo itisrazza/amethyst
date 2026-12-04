@@ -55,7 +55,10 @@ and reward the writer. The following features are preserved from Ruby with this 
 
 Amethyst method names are mangled for .NET consumers:
 
-- `name?` methods must return `Bool` — enforced by the compiler — and compile as `IsName` (strip `?`, prefix `Is`)
+- `name?` methods return `Bool` unless annotated otherwise, and compile as `IsName`
+  (strip `?`, prefix `Is`). Names that already start with `has`, `can`, `should`,
+  `will`, `must` or `needs` keep that prefix instead: `has_error?` compiles as
+  `HasError`
 - `name!` methods compile as `Name` (strip `!`) when no `name` method exists
 - If `name!` and `name` both exist, the compiler emits an error — the user must
   resolve the collision manually with `@[Alias("...")]`
