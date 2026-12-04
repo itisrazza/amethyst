@@ -650,29 +650,30 @@ and private parseAdd (p: ParserState) : Expr =
     left
 
 and private parseMul (p: ParserState) : Expr =
-    let mutable left = parseUnary p
+    let mutable left = parsePower p
     while check p Star || check p Slash || check p Percent do
         let span = currentSpan p
         let op = match currentKind p with Star -> "*" | Slash -> "/" | _ -> "%"
         advance p |> ignore
-        left <- BinaryOp (op, left, parseUnary p, span)
+        left <- BinaryOp (op, left, parsePower p, span)
     left
 
+/// Prefix operators bind tighter than `**` (`-2 ** 2` is 4).
 and private parseUnary (p: ParserState) : Expr =
     let span = currentSpan p
     match currentKind p with
-    | Minus -> advance p |> ignore; UnaryOp ("-", parsePower p, span)
-    | Plus  -> advance p |> ignore; UnaryOp ("+", parsePower p, span)
-    | Tilde -> advance p |> ignore; UnaryOp ("~", parsePower p, span)
-    | Caret | HatIndex -> advance p |> ignore; UnaryOp ("^", parsePower p, span)
-    | _     -> parsePower p
+    | Minus -> advance p |> ignore; UnaryOp ("-", parseUnary p, span)
+    | Plus  -> advance p |> ignore; UnaryOp ("+", parseUnary p, span)
+    | Tilde -> advance p |> ignore; UnaryOp ("~", parseUnary p, span)
+    | Caret | HatIndex -> advance p |> ignore; UnaryOp ("^", parseUnary p, span)
+    | _     -> parsePostfixExpr p
 
 and private parsePower (p: ParserState) : Expr =
     let span = currentSpan p
-    let left = parsePostfixExpr p
+    let left = parseUnary p
     if check p StarStar then
         advance p |> ignore
-        BinaryOp ("**", left, parseUnary p, span)  // right-assoc
+        BinaryOp ("**", left, parsePower p, span)  // right-assoc
     else left
 
 // ---------------------------------------------------------------------------
@@ -814,7 +815,7 @@ and private canBeCallArg (p: ParserState) =
     | Ident _ | KwSelf | KwSuper | Arrow | KwAwait | AmpersandColon | KwNot | KwAsync -> true
     | Not2 -> not (spaceAfter p)
     | LBracket | LParen -> spaceBefore p
-    | Minus | Amp | Star | StarStar | Caret -> spaceBefore p && not (spaceAfter p)
+    | Minus | Amp | Star | StarStar | Caret | Tilde -> spaceBefore p && not (spaceAfter p)
     | Dot -> spaceBefore p && (match (peek p 1).Kind with Ident _ -> not (spaceAfter p) | _ -> false)
     | _ -> false
 

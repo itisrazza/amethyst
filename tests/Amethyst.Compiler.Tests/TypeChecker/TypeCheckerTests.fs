@@ -107,9 +107,10 @@ let ``unless with non-bool condition emits AM3003`` () =
 // ---------------------------------------------------------------------------
 
 [<Fact>]
-let ``public method without return type still emits AM3006`` () =
+let ``public method without return type returns Nil without a warning`` () =
     let diags = checkSource "def greet(name: String)\n  \"hello\"\nend"
-    Assert.True(hasCode "AM3006" diags)
+    Assert.False(hasCode "AM3006" diags)
+    Assert.True(noErrors diags)
 
 [<Fact>]
 let ``public method with return type does not emit AM3006`` () =
@@ -152,9 +153,9 @@ let ``calling defined top-level method produces no AM3005`` () =
     Assert.True(noErrors diags)
 
 [<Fact>]
-let ``question method returning non-Bool emits AM3007`` () =
+let ``question method may annotate a non-Bool return type`` () =
     let diags = checkSource "class Cat\n  def alive?(): String\n    \"yes\"\n  end\nend"
-    Assert.True(hasCode "AM3007" diags)
+    Assert.False(hasCode "AM3007" diags)
 
 [<Fact>]
 let ``question method returning Bool produces no AM3007`` () =

@@ -1,3 +1,4 @@
+[<Xunit.Collection("Console")>]
 module Amethyst.Compiler.Tests.EmitTests
 
 open Xunit
@@ -227,16 +228,11 @@ end
 [<InlineData("unannotated public method returns Void", "def greet\n  puts \"hi\"\nend\ndef main: Void\n  greet\nend", "hi")>]
 [<InlineData("class without initialize", "class Box\nend\ndef main: Void\n  b = Box.new\n  puts \"made\"\nend", "made")>]
 [<InlineData("postfix unless", "def main: Void\n  puts \"shown\" unless false\nend", "shown")>]
+[<InlineData("array literal", "def main: Void\n  x = [1, 2]\n  puts x.count\nend", "2")>]
+[<InlineData("class inheritance", "class A\n  def hi: String\n    \"A\"\n  end\nend\nclass B < A\nend\ndef main: Void\n  puts B.new.hi\nend", "A")>]
+[<InlineData("String equality", "def main: Void\n  puts \"a\" == \"b\"\nend", "False")>]
 let ``type-directed emission produces correct output`` (_name: string, mainSource: string, expected: string) =
     let output, diags = runProgram (greeterClass + mainSource)
     Assert.Empty(diags |> List.filter (fun d -> d.Severity = Error))
     Assert.Equal(expected, output.Trim())
 
-[<Theory>]
-[<InlineData("array literal", "def main: Void\n  x = [1]\nend")>]
-[<InlineData("class inheritance", "class A\nend\nclass B < A\nend\ndef main: Void\n  puts \"x\"\nend")>]
-[<InlineData("String equality", "def main: Void\n  puts \"a\" == \"b\"\nend")>]
-let ``unsupported constructs are reported instead of emitted`` (_name: string, source: string) =
-    match compileToMemory source "<test>" opts with
-    | Some _, _ -> failwith "expected compilation to fail"
-    | None, diags -> Assert.Contains(diags, fun d -> d.Code = "AM4001")

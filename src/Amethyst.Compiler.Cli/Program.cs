@@ -171,6 +171,12 @@ static int RunRun(string[] args)
         if (!result.Success)
             return 1;
 
+        if (!HasEntryPoint(tempDll))
+        {
+            Console.Error.WriteLine($"am: {inputPath} has nothing to run: add a `main` method or top-level statements");
+            return 1;
+        }
+
         CopyRuntimeLibraries(tempDir);
 
         // Write runtimeconfig.json
@@ -240,4 +246,11 @@ static void CopyRuntimeLibraries(string dir)
         if (!string.Equals(Path.GetFullPath(asm.Location), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
             File.Copy(asm.Location, target, overwrite: true);
     }
+}
+
+static bool HasEntryPoint(string dllPath)
+{
+    using var stream = File.OpenRead(dllPath);
+    using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+    return pe.PEHeaders.CorHeader?.EntryPointTokenOrRelativeVirtualAddress is int t && t != 0;
 }

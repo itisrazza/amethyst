@@ -1522,10 +1522,25 @@ type private Emitter(check: CheckResult, options: CompilerOptions) =
                     | None -> ()
             | None -> ()
 
+    /// Interface methods implemented under another IL name (a getter for a protocol method).
+    member this.DeclareOverrides () =
+        for u in check.Types do
+            for ms in u.Methods do
+                for r in ms.Implements do
+                    let target =
+                        match r with
+                        | MUser (im, _, _) when im.Owner.Kind = KProtocol && im.ILName <> ms.ILName -> Some r
+                        | MNet (im, _, _) when im.DeclaringType.IsInterface && im.Name <> ms.ILName -> Some r
+                        | _ -> None
+                    match target with
+                    | Some r -> methodDefs.[ms].Overrides.Add(this.MethodRef this.DeclGM r)
+                    | None -> ()
+
     member this.Run () : EmitResult =
         try
             this.DeclareTypes ()
             this.DeclareMembers ()
+            this.DeclareOverrides ()
             this.EmitAttributes ()
             this.EmitBodies ()
             match check.EntryPoint with

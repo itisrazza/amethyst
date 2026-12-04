@@ -40,12 +40,10 @@ let ``simple method with return type produces no errors`` () =
 // ---------------------------------------------------------------------------
 
 [<Fact>]
-let ``public method without return type produces warning`` () =
+let ``public method without return type produces no warning`` () =
     let source = "def greet(name: String)\n  \"hello\"\nend"
     let diags = checkSource source
-    Assert.True(hasWarnings diags)
-    let warn = diags |> List.find (fun d -> d.Severity = Warning)
-    Assert.Equal("AM3006", warn.Code)
+    Assert.False(hasWarnings diags)
 
 [<Fact>]
 let ``private method without return type produces no warning`` () =

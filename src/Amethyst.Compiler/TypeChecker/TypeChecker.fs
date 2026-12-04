@@ -964,13 +964,20 @@ type Binder(program: Program, defaultNullSafety: bool) =
         | _ -> walk (match u.BaseType with Some b -> Some b | None -> Some tObject)
 
     /// Methods an interface type requires: (name, method, is abstract)
-    member this.InterfaceMethods (i: ResolvedType) : (string * string * bool) list =
+    /// The methods an interface requires: name, IL name, abstract, parameter count, reference.
+    member this.InterfaceMethods (i: ResolvedType) : (string * string * bool * int * MethodRef) list =
         match i with
-        | TUser (pu, _) when pu.Kind = KProtocol ->
-            let own = pu.Methods |> Seq.map (fun m -> m.Name, m.ILName, m.IsAbstract) |> List.ofSeq
-            own @ (pu.Interfaces |> List.collect this.InterfaceMethods)
+        | TUser (pu, args) when pu.Kind = KProtocol ->
+            let own =
+                pu.Methods |> Seq.filter (fun m -> not m.IsStatic)
+                |> Seq.map (fun m -> m.Name, m.ILName, m.IsAbstract, m.Params.Length, MUser (m, args, [])) |> List.ofSeq
+            own @ (pu.Interfaces |> List.map (userSubst pu args) |> List.collect this.InterfaceMethods)
         | TNet (def, _) when def.IsInterface ->
-            def.GetMethods() |> Array.filter (fun m -> m.IsAbstract) |> Array.map (fun m -> toSnakeCase m.Name, m.Name, true) |> Array.toList
+            def.GetMethods() |> Array.filter (fun m -> m.IsAbstract && not m.IsStatic)
+            |> Array.map (fun m ->
+                let name = if m.IsSpecialName && m.Name.StartsWith "get_" then toSnakeCase (m.Name.Substring 4) else toSnakeCase m.Name
+                name, m.Name, true, m.GetParameters().Length, MNet (m, i, []))
+            |> Array.toList
         | _ -> []
 
     member this.AllMethodsOf (u: UserType) : MethodSym list =
@@ -1025,12 +1032,19 @@ type Binder(program: Program, defaultNullSafety: bool) =
                             if ms.IsAbstract then ms.IsVirtual <- true
                 // Interface conformance
                 let all = this.AllMethodsOf u
+                let reported = HashSet<string>()
                 for i in u.Interfaces do
-                    for name, ilName, isAbstract in this.InterfaceMethods i do
-                        match all |> List.tryFind (fun m -> m.ILName = ilName && not m.IsStatic) with
-                        | Some m -> m.IsVirtual <- true
-                        | None ->
-                            if isAbstract && not u.IsAbstract then
+                    for name, ilName, isAbstract, arity, iref in this.InterfaceMethods i do
+                        let byIL = all |> List.tryFind (fun m -> m.ILName = ilName && not m.IsStatic)
+                        let byName = all |> List.tryFind (fun m -> m.Name = name && m.Params.Length = arity && not m.IsStatic && not m.IsCtor)
+                        match byIL, byName with
+                        | Some m, _ -> m.IsVirtual <- true
+                        | None, Some m ->
+                            // implemented under another IL name (a getter for a method): explicit override
+                            m.IsVirtual <- true
+                            if obj.ReferenceEquals(m.Owner, u) then m.Implements.Add iref
+                        | None, None ->
+                            if isAbstract && not u.IsAbstract && reported.Add name then
                                 this.Error (NotImplemented (u.Name, displayName i, name, u.Span))
 
     // -----------------------------------------------------------------------
@@ -1181,6 +1195,7 @@ type Binder(program: Program, defaultNullSafety: bool) =
           RetGenericNullable = genNullable }
 
     member this.ReturnTypeOf (ms: MethodSym) =
+        if ms.IsStructuralTemplate then TError else
         if ms.ReturnInferred && ms.BindState = 0 then this.BindMethod ms
         if ms.ReturnInferred && ms.BindState = 1 && isError ms.ReturnType then
             this.Err ms.Span ("Cannot infer the return type of '" + ms.Name + "' (it is recursive); annotate it")
@@ -1708,6 +1723,42 @@ type Binder(program: Program, defaultNullSafety: bool) =
                 match recv with
                 | Some r when isValueType r.T -> mk (BStructField (r, fr)) ret sp
                 | _ -> mk (BField (recv, fr)) ret sp
+        | CMethod (MUser (ms, da, _)) when ms.IsStructuralTemplate ->
+            // Untyped parameters: specialise the method for these argument types
+            let argTypes =
+                List.zip ms.Params args |> List.map (fun (p, a) ->
+                    if isError p.Type then (match a.T with TNil -> tObject | t -> t) else p.Type)
+            let spec =
+                match ms.Specializations |> Seq.tryFind (fun (ts, _) -> ts = argTypes) with
+                | Some (_, s) -> s
+                | None ->
+                    let s = MethodSym(ms.Name, ms.Owner)
+                    s.Decl <- ms.Decl
+                    s.Span <- ms.Span
+                    s.Visibility <- ms.Visibility
+                    s.IsStatic <- ms.IsStatic
+                    s.IsAsync <- ms.IsAsync
+                    s.Attributes <- ms.Attributes
+                    s.TypeEnv <- ms.TypeEnv
+                    s.GenericParams <- ms.GenericParams
+                    s.ExtensionOf <- ms.ExtensionOf
+                    s.Params <- List.map2 (fun (p: ParamSym) t -> { p with Type = t }) ms.Params argTypes
+                    s.ReturnInferred <- ms.ReturnInferred
+                    s.ReturnType <- ms.ReturnType
+                    s.ILName <- ms.ILName + "$" + string (ms.Specializations.Count + 1)
+                    ms.Specializations.Add((argTypes, s))
+                    ms.Owner.Methods.Add s
+                    s
+            let c2 = this.CandOfUser spec da
+            let args = List.map2 (fun (a: BExpr) t -> this.Coerce a t) args (c2.Params |> List.map (fun p -> p.PType))
+            let ret = c2.Ret
+            let mref = MUser (spec, da, vars)
+            let call =
+                if c.IsStatic then mk (BCall (None, mref, args, false)) ret sp
+                else mk (BCall (recv, mref, args, false)) ret sp
+            match ret with
+            | TNil -> mk (BSeq [ { call with T = TVoid }; mk (BConst null) TNil sp ]) TNil sp
+            | _ -> call
         | CMethod mref ->
             let mref =
                 match mref with
@@ -1939,6 +1990,10 @@ type Binder(program: Program, defaultNullSafety: bool) =
         match b.T with
         | t when t = tBool -> b
         | TError | TNever -> b
+        | TNullable t when t = tBool ->
+            // only nil and false are falsy
+            let m = typedefof<Nullable<_>>.GetMethod("GetValueOrDefault", [||])
+            mk (BCall (Some b, MNet (m, TNet (typedefof<Nullable<_>>, [tBool]), []), [], false)) tBool b.Span
         | TNullable _ | TNil -> mk (BIsNull (b, false)) tBool b.Span
         | t when not nullSafety && isReferenceType t -> mk (BIsNull (b, false)) tBool b.Span
         | t ->
@@ -2954,6 +3009,13 @@ type Binder(program: Program, defaultNullSafety: bool) =
             | Some t -> mk (BIsInst (br, t)) (TNullable t) sp
             | None -> mk BNop TError sp
         | "call", TFunc _ -> this.Invoke ctx br args sp
+        // an operator called like a method (`score&.+ 2`) on a primitive
+        | op, t when (isNumeric t || t = tBool || t = tString) && opNames.ContainsKey op && op <> "[]" && op <> "[]=" ->
+            match args with
+            | [PosArg a] -> this.BinaryOn ctx op br (this.Bind ctx a (Some t)) sp
+            | _ ->
+                this.Err sp ("Operator '" + op + "' takes one argument")
+                mk BNop TError sp
         | ("to_s" | "inspect"), (TNullable _ | TNil) when args.IsEmpty ->
             let m = typeof<Amethyst.Kernel>.GetMethod(if name = "to_s" then "ToS" else "Inspect")
             mk (BCall (None, MNet (m, net typeof<Amethyst.Kernel>, []), [this.ConvNode br tObject], false)) tString sp
@@ -3057,8 +3119,10 @@ type Binder(program: Program, defaultNullSafety: bool) =
             let a = this.BindCond ctx l
             let rctx = this.ChildCtx ctx
             this.Narrow rctx.Scope (fst (this.CondFacts ctx l))
-            let b = this.BindCond rctx r
-            mk (BAnd (a, b)) tBool sp
+            let b = this.Bind rctx r None
+            // `ready and launch`: a Void right-hand side makes it a conditional statement
+            if b.T = TVoid then mk (BIf (a, b, nop sp)) TVoid sp
+            else mk (BAnd (a, this.CondOf b)) tBool sp
         | "||" | "or" | "??" ->
             let a = this.Bind ctx l None
             match a.T with
@@ -3068,8 +3132,9 @@ type Binder(program: Program, defaultNullSafety: bool) =
                 let a = this.CondOf a
                 let rctx = this.ChildCtx ctx
                 this.Narrow rctx.Scope (snd (this.CondFacts ctx l))
-                let b = this.BindCond rctx r
-                mk (BOr (a, b)) tBool sp
+                let b = this.Bind rctx r None
+                if b.T = TVoid then mk (BIf (a, nop sp, b)) TVoid sp
+                else mk (BOr (a, this.CondOf b)) tBool sp
         | "==" | "!=" ->
             let eq =
                 match l, r with
@@ -3658,7 +3723,6 @@ type Binder(program: Program, defaultNullSafety: bool) =
             if prologue.Count = 0 then body
             else mk (BSeq (List.ofSeq prologue @ [body])) body.T sp
         ms.Body <- box { Func = fi; Body = full }
-        if Environment.GetEnvironmentVariable "AM_DEBUG_BIND" = ms.Name then eprintfn "%A" full
 
     // -----------------------------------------------------------------------
     // Driver
@@ -3683,6 +3747,9 @@ type Binder(program: Program, defaultNullSafety: bool) =
         for u in List.ofSeq types do
             for m in List.ofSeq u.Methods do
                 if not m.IsStructuralTemplate then this.BindMethod m
+        // Structural templates live on only as their specialisations
+        for u in List.ofSeq types do
+            u.Methods.RemoveAll(fun m -> m.IsStructuralTemplate) |> ignore
         for u in List.ofSeq types do
             for f in List.ofSeq u.Fields do
                 if f.IsStatic then this.EnsureStaticField f
