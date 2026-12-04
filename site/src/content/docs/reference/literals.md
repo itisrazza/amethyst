@@ -218,11 +218,27 @@ Ruby-style `%w` and `%i` for compact list literals:
 42          # Int
 42_000_000  # Int with separators
 3.14        # Float
-3.14f       # Float (explicit)
 0xFF        # Hex Int
 0b1010      # Binary Int
 0o777       # Octal Int
 ```
+
+### Suffixes
+
+Numeric literals take C#'s type suffixes, case-insensitively:
+
+| Suffix | Type | Example |
+|---|---|---|
+| `u` | `UInt` | `42u` |
+| `l` | `Long` | `42L` |
+| `ul`, `lu` | `ULong` | `42UL` |
+| `d` | `Float` | `3d` |
+
+Suffixes combine with hex, binary, octal and separators (`0xFFu`, `1_000L`). Prefer
+the upper-case `L`, which is harder to mistake for `1`.
+
+`f` (`System.Single`) and `m` (`System.Decimal`) are [TBD]: Amethyst does not yet
+have names for those types.
 
 ---
 
