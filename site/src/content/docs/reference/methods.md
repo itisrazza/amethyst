@@ -123,18 +123,21 @@ def create(name:: String, dob:: Date = Date.now): User
 
 ### Variadic Positional (`*args`)
 
-Captures remaining positional arguments as an `Array[T]`:
+Captures remaining positional arguments as an `Array[T]`. The element type is
+required, as for any other parameter:
 
 ```amethyst
 def log(*args: String): Void
 ```
 
-### Variadic Keyword (`**kwargs`)
+### Variadic Keyword (`**kwargs`) [TBD]
 
-Captures remaining keyword arguments as `IDictionary[Symbol, Any]`:
+Captures remaining keyword arguments. Like every other parameter, `**kwargs` must be
+typed, but the syntax for that is not yet decided — for example, whether the
+annotation names the value type (`**kwargs: String`) or the whole collection.
 
 ```amethyst
-def log(**kwargs): Void
+def log(**kwargs): Void   # placeholder — type syntax TBD
 ```
 
 ### Full Example

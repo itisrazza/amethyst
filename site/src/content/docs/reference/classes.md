@@ -31,7 +31,7 @@ caching or factory logic:
 
 ```amethyst
 class Connection
-  def self.new(*args): self
+  def self.new(*args: Any): self
     existing = cache.find(*args)
     return existing if existing
     super.new(*args)
