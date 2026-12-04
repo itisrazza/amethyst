@@ -20,6 +20,7 @@
     <Compile Include="EndToEnd/PipelineTests.fs" />
     <!-- Emit integration tests -->
     <Compile Include="EndToEnd/EmitTests.fs" />
+    <Compile Include="EndToEnd/ExampleTests.fs" />
   </ItemGroup>
 
   <ItemGroup>

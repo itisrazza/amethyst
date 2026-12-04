@@ -23,6 +23,12 @@ public sealed class Symbol : IEquatable<Symbol>
         return _intern.GetOrAdd(name, static n => new Symbol(n));
     }
 
+    /// <summary>The symbol for a name, or null for null (attribute classes store symbols as names).</summary>
+    public static Symbol? FromName(string? name) => name is null ? null : For(name);
+
+    /// <summary>The name of a symbol, or null for null.</summary>
+    public static string? NameOf(Symbol? symbol) => symbol?.Name;
+
     public bool Equals(Symbol? other) => ReferenceEquals(this, other);
     public override bool Equals(object? obj) => obj is Symbol s && Equals(s);
     public override int GetHashCode() => RuntimeHelpers.GetHashCode(this);

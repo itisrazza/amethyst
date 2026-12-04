@@ -12,6 +12,8 @@ switch (cmd)
         return RunBuild(args[1..]);
     case "run":
         return RunRun(args[1..]);
+    case "parse":
+        return RunParse(args[1..]);
     case "--help":
     case "-h":
     default:
@@ -110,6 +112,8 @@ static int RunBuild(string[] args)
     if (!result.Success)
         return 1;
 
+    CopyRuntimeLibraries(Path.GetDirectoryName(Path.GetFullPath(outputPath))!);
+
     // Write .runtimeconfig.json so `dotnet` can execute the output
     var runtimeConfigPath = Path.ChangeExtension(outputPath, ".runtimeconfig.json");
     File.WriteAllText(runtimeConfigPath, """
@@ -167,6 +171,14 @@ static int RunRun(string[] args)
         if (!result.Success)
             return 1;
 
+        if (!HasEntryPoint(tempDll))
+        {
+            Console.Error.WriteLine($"am: {inputPath} has nothing to run: add a `main` method or top-level statements");
+            return 1;
+        }
+
+        CopyRuntimeLibraries(tempDir);
+
         // Write runtimeconfig.json
         var runtimeConfigPath = Path.ChangeExtension(tempDll, ".runtimeconfig.json");
         File.WriteAllText(runtimeConfigPath, """
@@ -197,6 +209,24 @@ static int RunRun(string[] args)
     }
 }
 
+static int RunParse(string[] args)
+{
+    // Developer aid: prints lexer/parser diagnostics, and the AST with --ast.
+    var showAst = args.Contains("--ast");
+    var anyErrors = false;
+    foreach (var path in args.Where(a => a != "--ast"))
+    {
+        var (program, diags) = Amethyst.Compiler.Pipeline.parse(File.ReadAllText(path), path).ToValueTuple();
+        foreach (var d in diags)
+        {
+            Console.WriteLine($"{d.Span.File}:{d.Span.Line}:{d.Span.Column}: error [{d.Code}] {d.Message}");
+            anyErrors = true;
+        }
+        if (showAst) Console.WriteLine(program);
+    }
+    return anyErrors ? 1 : 0;
+}
+
 static void PrintUsage()
 {
     Console.WriteLine("am — Amethyst compiler");
@@ -205,4 +235,22 @@ static void PrintUsage()
     Console.WriteLine("  am check <file.am>              Lex, parse and type-check without emitting");
     Console.WriteLine("  am build <file.am> [-o out.dll] Compile to a .NET executable");
     Console.WriteLine("  am run   <file.am>              Compile and immediately run");
+}
+
+/// Copies the Amethyst runtime libraries a compiled program references next to it.
+static void CopyRuntimeLibraries(string dir)
+{
+    foreach (var asm in new[] { typeof(Amethyst.Runtime.Symbol).Assembly, typeof(Amethyst.Kernel).Assembly })
+    {
+        var target = Path.Combine(dir, Path.GetFileName(asm.Location));
+        if (!string.Equals(Path.GetFullPath(asm.Location), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase))
+            File.Copy(asm.Location, target, overwrite: true);
+    }
+}
+
+static bool HasEntryPoint(string dllPath)
+{
+    using var stream = File.OpenRead(dllPath);
+    using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+    return pe.PEHeaders.CorHeader?.EntryPointTokenOrRelativeVirtualAddress is int t && t != 0;
 }

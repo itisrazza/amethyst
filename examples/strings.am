@@ -52,7 +52,7 @@ def regex_captures
   puts version[0]
   puts version[:major]
   puts version[:minor]
-  puts version[3]
+  puts version[1]   # unnamed groups come first, as in .NET
 end
 
 def regex_replacement

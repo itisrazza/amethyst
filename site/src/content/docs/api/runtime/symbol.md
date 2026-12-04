@@ -55,3 +55,11 @@ instance for a name:
 ```csharp
 var admin = Amethyst.Runtime.Symbol.For("admin");
 ```
+
+Two null-tolerant helpers convert between symbols and names. The compiler uses them where
+a symbol is stored as a string, such as the members of an attribute class:
+
+| Method | Returns |
+|---|---|
+| `Symbol.FromName(string? name)` | The symbol for `name`, or `null` for `null`. |
+| `Symbol.NameOf(Symbol? symbol)` | The symbol's name, or `null` for `null`. |

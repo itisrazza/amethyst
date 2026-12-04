@@ -51,10 +51,14 @@ let ``float literal`` () =
     Assert.Equal<TokenKind list>([FloatLit 3.14], kinds "3.14")
 
 [<Fact>]
-let ``float with f suffix is still FloatLit`` () =
+let ``float with f suffix is a Single literal`` () =
     match kinds "3.14f" with
-    | [FloatLit _] -> ()
-    | other -> Assert.Fail $"Expected FloatLit, got {other}"
+    | [SuffixedNumLit ("3.14", "f")] -> ()
+    | other -> Assert.Fail $"Expected SuffixedNumLit, got {other}"
+
+[<Fact>]
+let ``integer suffixes`` () =
+    Assert.Equal<TokenKind list>([SuffixedNumLit ("1000", "L"); SuffixedNumLit ("255", "u"); SuffixedNumLit ("42", "UL")], kinds "1_000L 0xFFu 42UL")
 
 [<Fact>]
 let ``float with exponent`` () =
@@ -91,8 +95,12 @@ let ``multi-char single-quoted literal is RawStringLit`` () =
     Assert.Equal<TokenKind list>([RawStringLit "abc"], kinds "'abc'")
 
 [<Fact>]
-let ``single-quoted backslash is literal`` () =
-    Assert.Equal<TokenKind list>([RawStringLit @"C:\Users\Alice"], kinds @"'C:\Users\Alice'")
+let ``single-quoted escape is a char`` () =
+    Assert.Equal<TokenKind list>([CharLit '\n'; CharLit '\\'], kinds @"'\n' '\\'")
+
+[<Fact>]
+let ``ternary question mark`` () =
+    Assert.Equal<TokenKind list>([Ident "a"; QuestionMark; IntLit 1L; Colon; IntLit 2L], kinds "a ? 1 : 2")
 
 [<Fact>]
 let ``escape sequences in double-quoted string`` () =

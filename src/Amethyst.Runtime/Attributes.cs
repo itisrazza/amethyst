@@ -8,7 +8,7 @@ namespace Amethyst.Runtime;
 /// C# tooling can read this to surface the original Amethyst name.
 /// </summary>
 [AttributeUsage(AttributeTargets.Method | AttributeTargets.Class | AttributeTargets.Struct |
-                AttributeTargets.Interface | AttributeTargets.Enum | AttributeTargets.Property |
+                AttributeTargets.Interface | AttributeTargets.Enum | AttributeTargets.Property | AttributeTargets.Parameter |
                 AttributeTargets.Field, AllowMultiple = false, Inherited = false)]
 public sealed class AmethystNameAttribute : Attribute
 {

@@ -80,6 +80,7 @@ and BlockPassExpr =
     | PassVariable  of name: string                // &var
     | PassSymbol    of name: string                // &:symbol
     | PassMethod    of receiver: Expr option * name: string  // &method(:x) or &obj.method(:x)
+    | PassExpr      of expr: Expr                            // &any_expression
 
 and Block = {
     Params   : DestructureTarget list
@@ -111,16 +112,27 @@ and Expr =
     | BoolLiteral   of value: bool    * span: SourceSpan
     | NilLiteral    of span: SourceSpan
     | RegexLiteral  of pattern: string * flags: string * span: SourceSpan
+    /// A numeric literal with a type suffix: `42u`, `1_000L`, `2.5f`, `19.99m`.
+    | SuffixedLiteral of value: string * suffix: string * span: SourceSpan
 
     // --- Variables / references ---
     | LocalRef      of name: string * span: SourceSpan
     | InstanceVar   of name: string * span: SourceSpan   // @name
     | SelfRef       of span: SourceSpan
     | SuperRef      of span: SourceSpan
+    /// A `::`-qualified name or a generic type used as a value:
+    /// `Math::PI`, `System::Text::StringBuilder`, `Stack[String]`.
+    | ScopedRef     of path: string list * typeArgs: TypeRef list * span: SourceSpan
+    /// `.north` in a `when` clause — a member of the subject's type.
+    | MemberShorthand of name: string * span: SourceSpan
 
     // --- Collections ---
     | ArrayLiteral  of items: Expr list * span: SourceSpan
     | HashLiteral   of entries: (Expr * Expr) list * span: SourceSpan
+    /// `[] of String`, `[a, b] of Any`
+    | ArrayOf       of elementType: TypeRef * items: Expr list * span: SourceSpan
+    /// `{} of Symbol => String`
+    | HashOf        of keyType: TypeRef * valueType: TypeRef * entries: (Expr * Expr) list * span: SourceSpan
     | TupleLiteral  of items: Expr list * span: SourceSpan
     | RangeLiteral  of low: Expr * high: Expr * exclusive: bool * span: SourceSpan
 
@@ -140,6 +152,12 @@ and Expr =
     | Assign of target: AssignTarget * value: Expr * span: SourceSpan
     | MultiAssign of targets: DestructureTarget list * value: Expr * span: SourceSpan
     | OpAssign of op: string * target: AssignTarget * value: Expr * span: SourceSpan
+    /// `var a, b = rhs` — multiple assignment that declares fresh locals.
+    | VarMultiAssign of targets: DestructureTarget list * value: Expr * span: SourceSpan
+    /// `{ name:, city: who } = rhs` — (key, local) pairs.
+    | HashDestructure of pairs: (string * string) list * value: Expr * span: SourceSpan
+    /// `count: Int = 0` — a typed local declaration (value optional in struct bodies).
+    | TypedLocal of name: string * typeAnnot: TypeRef * value: Expr option * span: SourceSpan
 
     // --- Control flow ---
     | If of cond: Expr * thenBranch: Expr list * elsifBranches: (Expr * Expr list) list
@@ -180,11 +198,18 @@ and CallArg =
     | KwArg    of label: string * value: Expr
     | SplatArg of value: Expr
     | DoubleSplatArg of value: Expr
+    /// `out name` — declares a local that receives an out parameter
+    | OutArg of name: string * span: SourceSpan
+    /// `ref expr`
+    | RefArg of value: Expr
 
 let exprSpan (expr: Expr) : SourceSpan =
     match expr with
     | IntLiteral(_, sp) | FloatLiteral(_, sp) | StringLiteral(_, sp) | CharLiteral(_, sp)
     | SymbolLiteral(_, sp) | BoolLiteral(_, sp) | NilLiteral sp | RegexLiteral(_, _, sp)
+    | SuffixedLiteral(_, _, sp) | ScopedRef(_, _, sp) | MemberShorthand(_, sp)
+    | ArrayOf(_, _, sp) | HashOf(_, _, _, sp) | VarMultiAssign(_, _, sp) | HashDestructure(_, _, sp)
+    | TypedLocal(_, _, _, sp)
     | LocalRef(_, sp) | InstanceVar(_, sp) | SelfRef sp | SuperRef sp
     | ArrayLiteral(_, sp) | HashLiteral(_, sp) | TupleLiteral(_, sp) | RangeLiteral(_, _, _, sp)
     | BinaryOp(_, _, _, sp) | UnaryOp(_, _, sp) | Ternary(_, _, _, sp)
@@ -203,6 +228,7 @@ let exprSpan (expr: Expr) : SourceSpan =
 
 type MethodDef = {
     Name       : string
+    TypeParams : (string * TypeRef option) list
     Params     : Param list
     ReturnType : TypeRef
     Body       : Expr list option    // None = abstract
@@ -231,7 +257,15 @@ type EnumCase = {
     Name       : string
     Value      : Expr option          // explicit numeric value for simple enums
     Args       : TypeRef list         // for complex enums: data types per variant
+    ArgExprs   : Expr list            // for complex enums: constructor arguments per case
     Span       : SourceSpan
+}
+
+/// A `where` clause entry: `K < Comparable[K] & Equatable[K]`, `V: class`, `T: new`.
+type TypeConstraint = {
+    Param : string
+    Bounds: TypeRef list
+    Kinds : string list   // "class", "struct", "new"
 }
 
 type Decl =
@@ -240,6 +274,7 @@ type Decl =
         TypeParams  : (string * TypeRef option) list  // (name, upper bound)
         Parent      : TypeRef option
         Implements  : TypeRef list
+        Constraints : TypeConstraint list
         Members     : Decl list
         IsAbstract  : bool
         Visibility  : Visibility
@@ -308,6 +343,12 @@ type Decl =
     /// A visibility scope marker: `private` / `protected` etc. used inline.
     | VisibilityBlock of vis: Visibility * members: Decl list * span: SourceSpan
     | AliasDecl of newName: string * originalName: string * span: SourceSpan
+    /// `include Countable[String], Tagged`
+    | IncludeDecl of mixins: TypeRef list * span: SourceSpan
+    /// `extend Catalogue[Trail]` or `extend self`
+    | ExtendDecl of mixins: TypeRef list * span: SourceSpan
+    /// `implements Ordered[T]` inside a type body
+    | ImplementsDecl of protocols: TypeRef list * span: SourceSpan
 
 let declSpan (decl: Decl) : SourceSpan =
     match decl with
@@ -322,6 +363,7 @@ let declSpan (decl: Decl) : SourceSpan =
     | ConstDecl c -> c.Span
     | NamespaceDecl n -> n.Span
     | UseDecl(_, sp) | NullSafetyDirective(_, sp) | VisibilityBlock(_, _, sp) | AliasDecl(_, _, sp) -> sp
+    | IncludeDecl(_, sp) | ExtendDecl(_, sp) | ImplementsDecl(_, sp) -> sp
     | ExprStatement e -> exprSpan e
 
 // ---------------------------------------------------------------------------

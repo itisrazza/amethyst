@@ -157,6 +157,10 @@ m.start    # start index in original string
 m.end      # end index
 ```
 
+Capture groups are numbered as .NET numbers them: unnamed groups first, left to
+right, then named groups. In `/(?<year>\d+)-(\d+)/`, `m[1]` is the unnamed second
+group and `m[2]` is `year`.
+
 ### Replacement
 
 ```amethyst
@@ -310,7 +314,9 @@ array[^1]       # last element  — System.Index
 array[1..^1]    # all but first and last — Range
 ```
 
-`^n` compiles to `System.Index.FromEnd(n)`.
+`^n` compiles to `System.Index.FromEnd(n)`. A range with a `^` bound compiles to a
+`System.Range` and follows its rules: the end is exclusive whether it is written with
+`..` or `...`, so `array[1..^1]` leaves out the last element.
 
 ### Open Questions [TBD]
 

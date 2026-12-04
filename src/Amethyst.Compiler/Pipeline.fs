@@ -4,7 +4,6 @@ open Amethyst.Compiler.Diagnostics
 open Amethyst.Compiler.CompilerOptions
 open Amethyst.Compiler.Lexer.LexerError
 open Amethyst.Compiler.Parser.ParseError
-open Amethyst.Compiler.TypeChecker.SymbolTable
 
 // ---------------------------------------------------------------------------
 // Compiler pipeline — orchestrates all phases
@@ -39,8 +38,7 @@ let compileToMemory
     parseErrors |> List.map Amethyst.Compiler.Parser.ParseError.toDiagnostic |> List.iter diags.Add
 
     // Phase 3: Type check
-    let table = builtinTypes
-    let checkResult = TypeChecker.TypeChecker.check program table options.NullSafety
+    let checkResult = TypeChecker.TypeChecker.check program options.NullSafety
     checkResult.Diagnostics |> List.iter diags.Add
 
     // Abort if there are errors
@@ -49,7 +47,7 @@ let compileToMemory
         None, diags |> Seq.toList
     else
         // Phase 4: Emit IL
-        let emitResult = Emitter.IlEmitter.emit program checkResult options
+        let emitResult = Emitter.IlEmitter.emit checkResult options
         emitResult.Diagnostics |> List.iter diags.Add
         let emitFailed = emitResult.Diagnostics |> List.exists (fun d -> d.Severity = Error)
         (if emitFailed then None else Some emitResult.Assembly), diags |> Seq.toList
@@ -81,7 +79,14 @@ let check
     lexErrors |> List.map Amethyst.Compiler.Lexer.LexerError.toDiagnostic |> List.iter diags.Add
     let program, parseErrors = Parser.Parser.parse tokens file
     parseErrors |> List.map Amethyst.Compiler.Parser.ParseError.toDiagnostic |> List.iter diags.Add
-    let table = builtinTypes
-    let checkResult = TypeChecker.TypeChecker.check program table options.NullSafety
+    let checkResult = TypeChecker.TypeChecker.check program options.NullSafety
     checkResult.Diagnostics |> List.iter diags.Add
     diags |> Seq.toList
+
+/// Lex + parse only. Returns the program and any lexer/parser diagnostics.
+let parse (source: string) (file: string) : Amethyst.Compiler.Parser.Ast.Program * Diagnostic list =
+    let tokens, lexErrors = Lexer.Lexer.tokenise source file
+    let program, parseErrors = Parser.Parser.parse tokens file
+    program,
+    (lexErrors |> List.map Amethyst.Compiler.Lexer.LexerError.toDiagnostic)
+    @ (parseErrors |> List.map Amethyst.Compiler.Parser.ParseError.toDiagnostic)

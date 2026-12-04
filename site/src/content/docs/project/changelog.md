@@ -14,19 +14,34 @@ layers, slowly, inside volcanic rock. That seemed about right.
 
 ### Compiler
 
-- A lexer and parser for most of the grammar in the
+- A lexer and parser for the grammar in the
   [language reference](../reference/overview.md)
-- A type checker for local variables, top-level methods, classes with properties,
-  operators and conditions
-- An IL emitter for:
-  - top-level methods, including `main`
-  - classes with `property`, `initialize` and instance methods
-  - `Int`, `Long`, `Float`, `Bool` and `String`, with numeric widening
-  - arithmetic, comparisons, string concatenation and interpolation
-  - `if`, `unless`, `while`, `until`, `loop`, postfix `if`/`unless` and `return`
-  - `puts` and `print`
+- A type checker that resolves every name, call and implicit conversion into a bound
+  tree, and an IL emitter that compiles that tree with no typing decisions of its own.
+  Together they cover:
+  - top-level methods and statements, classes, structs, protocols, mixins (`include`
+    and `extend`), extension classes, inheritance and `super`, and namespaces
+  - `property`, `getter` and `setter`, constructors, class methods and constants
+  - positional, keyword, default, variadic and double-splat (`**`) parameters, `out`
+    and `ref` arguments
+  - [structural typing](../reference/types.md#structural-typing): private methods with untyped
+    parameters are compiled once for each set of argument types they're called with
+  - generics on classes and methods, with constraints and inference from arguments
+  - nullable types, `nil` checks that narrow, `&.`, `||` defaults and `null_safety off`
+  - blocks, lambdas, closures, `yield`, and non-local `return` and `break`
+  - arrays, hashes, ranges (including `^` indices), tuples, symbols, regular
+    expressions and string interpolation
+  - `if`, `unless`, ternaries, `case`/`when` (value, type and range matching, with
+    exhaustiveness for enums), `while`, `until`, `loop`, `for`, `break`, `next`
+  - `raise`, `begin`/`rescue`/`else`/`ensure`/`retry` and inline `rescue`
+  - simple and complex enums, attributes (`@[...]`) and attribute classes
+  - destructuring with `deconstruct` and `deconstruct_keys`
+  - calling .NET types, including generic methods, indexers, delegates and
+    `Disposable#use`
+  - `async` and `await`
 - Anything the emitter can't compile yet is reported as `AM4001`, and no assembly is
   written. It never guesses.
+- Every example in `examples/` with an expected-output block runs as a test.
 
 ### Tools
 
@@ -37,9 +52,11 @@ layers, slowly, inside volcanic rock. That seemed about right.
 ### Libraries
 
 - `Amethyst.Runtime`: [`Symbol`](../api/runtime/symbol.md),
-  [compiler attributes](../api/runtime/attributes.md) and
-  [control-flow exceptions](../api/runtime/control-flow.md). They're built, but the
-  compiler doesn't use them yet.
+  [`Range`](../api/runtime/range.md), [compiler attributes](../api/runtime/attributes.md)
+  and [control-flow exceptions](../api/runtime/control-flow.md)
+- `Amethyst.Core`: the [Kernel](../api/core/kernel.md), the
+  [`Enumerable[T]`](../api/core/enumerable.md) methods on every .NET collection, and
+  [String extensions](../api/core/string.md)
 
 ### Platform
 
@@ -47,12 +64,10 @@ layers, slowly, inside volcanic rock. That seemed about right.
 
 ### Known issues
 
-- `&&` and `||` evaluate both sides, so `false && check` still calls `check`.
-- A local variable with a type annotation, such as `count: Int = 0`, is a parse error.
-- The ternary operator, `cond ? a : b`, is a lexer error.
-- Properties can't be read or written from outside their class.
-- Array literals are typed as `Array[Any]`.
-- A public method without a return type gets warning `AM3006`. The reference says this
-  is allowed without a warning, and that the method returns `nil`.
-- `break` and compound assignment (`+=`) aren't supported by the emitter.
-- The numeric suffixes in the reference, such as `2L`, aren't lexed yet.
+- `async` methods run synchronously: `await` blocks until the task finishes.
+- Visibility isn't enforced: calling a private method from outside its class compiles.
+- Including `Enumerable[T]` in an Amethyst type isn't supported yet.
+- The compiler doesn't yet apply its own [attributes](../api/runtime/attributes.md),
+  such as `AmethystName`, to the code it emits.
+- `am build` and `am run` compile a single file. The
+  [project system](../reference/project-system.md) isn't implemented.

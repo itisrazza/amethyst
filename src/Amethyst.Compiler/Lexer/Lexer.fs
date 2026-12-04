@@ -89,6 +89,11 @@ let private keywords =
         "yield",      KwYield
     ]
 
+/// The source spelling of a keyword token, if it is one. Used where keywords may
+/// appear as method names (`obj.use`, `obj.class`).
+let keywordName (kind: TokenKind) : string option =
+    keywords |> Seq.tryFind (fun kv -> kv.Value = kind) |> Option.map (fun kv -> kv.Key)
+
 // ---------------------------------------------------------------------------
 // Helpers for numeric literals
 // ---------------------------------------------------------------------------
@@ -199,29 +204,79 @@ let private readDoubleString (s: LexerState) startSpan : StringSegment list =
     segments |> Seq.toList
 
 /// Reads a single-quoted literal (already consumed the opening `'`).
-/// Single char → CharLit; multiple chars → RawStringLit.
+/// Single quotes hold exactly one character or one escape sequence → CharLit.
+/// Anything longer is kept as a RawStringLit so the parser can report it.
 let private readSingleQuoted (s: LexerState) startSpan : TokenKind =
     let buf = System.Text.StringBuilder()
+    let mutable chars = 0
     let rec loop () =
         match current s with
-        | ValueNone ->
+        | ValueNone | ValueSome '\n' ->
             addError s (UnterminatedString startSpan)
         | ValueSome '\'' ->
             advance s  // closing quote
         | ValueSome '\\' ->
+            let escSpan = spanFrom s s.Pos s.Line s.Col
             advance s
-            match current s with
-            | ValueSome '\'' -> buf.Append('\'') |> ignore; advance s
-            | ValueSome '\\' -> buf.Append('\\') |> ignore; advance s
-            | ValueSome c    -> buf.Append('\\') |> ignore; buf.Append(c) |> ignore; advance s
-            | ValueNone      -> ()
+            let ch, err = readEscape s escSpan
+            match err with Some e -> addError s e | None -> ()
+            buf.Append(ch) |> ignore
+            chars <- chars + 1
             loop ()
         | ValueSome c ->
-            buf.Append(c) |> ignore; advance s; loop ()
+            buf.Append(c) |> ignore; chars <- chars + 1; advance s; loop ()
     loop ()
     let text = buf.ToString()
     if text.Length = 1 then CharLit text.[0]
     else RawStringLit text
+
+/// Removes the common leading indentation from every non-blank line.
+let private dedent (text: string) : string =
+    let lines = text.Split('\n')
+    let indentOf (l: string) = l.Length - l.TrimStart(' ', '\t').Length
+    let nonBlank = lines |> Array.filter (fun l -> l.Trim().Length > 0)
+    let minIndent = if nonBlank.Length = 0 then 0 else nonBlank |> Array.map indentOf |> Array.min
+    lines
+    |> Array.map (fun l -> if l.Length >= minIndent then l.Substring(minIndent) else l.TrimStart(' ', '\t'))
+    |> String.concat "\n"
+
+/// Splits text into interpolation segments, processing escapes (heredocs).
+let private segmentize (s: LexerState) (text: string) span : StringSegment list =
+    let segments = System.Collections.Generic.List<StringSegment>()
+    let buf = System.Text.StringBuilder()
+    let flush () =
+        if buf.Length > 0 then
+            segments.Add(Text (buf.ToString()))
+            buf.Clear() |> ignore
+    let mutable i = 0
+    while i < text.Length do
+        let c = text.[i]
+        if c = '#' && i + 1 < text.Length && text.[i + 1] = '{' then
+            flush ()
+            segments.Add InterpolationStart
+            i <- i + 2
+            let mutable depth = 1
+            let inner = System.Text.StringBuilder()
+            while depth > 0 && i < text.Length do
+                let d = text.[i]
+                if d = '{' then depth <- depth + 1
+                elif d = '}' then depth <- depth - 1
+                if depth > 0 then inner.Append(d) |> ignore
+                i <- i + 1
+            if depth > 0 then addError s (UnterminatedInterpolation span)
+            if inner.Length > 0 then segments.Add(Text (inner.ToString()))
+            segments.Add InterpolationEnd
+        elif c = '\\' && i + 1 < text.Length then
+            let sub = create (text.Substring(i + 1)) s.File
+            let ch, err = readEscape sub span
+            match err with Some e -> addError s e | None -> ()
+            buf.Append(ch) |> ignore
+            i <- i + 1 + sub.Pos
+        else
+            buf.Append(c) |> ignore
+            i <- i + 1
+    flush ()
+    segments |> Seq.toList
 
 /// Reads a triple-quoted raw string `"""..."""`.
 let private readTripleString (s: LexerState) startSpan : TokenKind =
@@ -235,18 +290,25 @@ let private readTripleString (s: LexerState) startSpan : TokenKind =
             buf.Append(s.Source.[s.Pos]) |> ignore
             advance s; loop ()
     loop ()
-    RawStringLit (buf.ToString())
+    let mutable text = buf.ToString().Replace("\r\n", "\n")
+    // Leading and trailing newlines are stripped, and common indentation removed.
+    let firstNl = text.IndexOf('\n')
+    if firstNl >= 0 && text.Substring(0, firstNl).Trim().Length = 0 then
+        text <- text.Substring(firstNl + 1)
+    let lastNl = text.LastIndexOf('\n')
+    if lastNl >= 0 && text.Substring(lastNl + 1).Trim().Length = 0 then
+        text <- text.Substring(0, lastNl)
+    RawStringLit (dedent text)
 
-/// Reads a heredoc.  Format: <<~'MARKER' (no interpolation) or <<~MARKER (with interpolation).
-/// Consumes to end of line after <<~...; body starts on next line, ends when MARKER is alone on a line.
-let private readHeredoc (s: LexerState) startLine startCol startOffset : TokenKind =
-    // Consume optional '~'
+/// Reads a heredoc header (`<<~MARKER` or `<<~'MARKER'`, `<<` already consumed) and its
+/// body, which starts on the line after the header (or after an earlier heredoc's body
+/// on the same line). Returns the token and the offset just past the terminator line;
+/// the rest of the header line is lexed normally.
+let private readHeredoc (s: LexerState) (bodyStart: int) startLine startCol startOffset : TokenKind * int =
     let squiggly = current s = ValueSome '~'
     if squiggly then advance s
-    // Is the marker quoted?
     let noInterp = current s = ValueSome '\''
     if noInterp then advance s
-    // Read marker name
     let markerBuf = System.Text.StringBuilder()
     let rec readMarker () =
         match current s with
@@ -257,28 +319,23 @@ let private readHeredoc (s: LexerState) startLine startCol startOffset : TokenKi
     if noInterp then
         match current s with ValueSome '\'' -> advance s | _ -> ()
     let marker = markerBuf.ToString()
-    // Consume rest of line (newline terminates)
-    while not (isAtEnd s) && current s <> ValueSome '\n' do advance s
-    if not (isAtEnd s) then advance s  // consume \n
-    // Read body lines until marker-only line
+    let src = s.Source
     let bodyBuf = System.Text.StringBuilder()
+    let mutable pos = bodyStart
     let mutable found = false
-    while not found && not (isAtEnd s) do
-        // Read a line
-        let lineStart = s.Pos
-        while not (isAtEnd s) && current s <> ValueSome '\n' do advance s
-        let lineEnd = s.Pos
-        if not (isAtEnd s) then advance s  // consume \n
-        let line = s.Source.[lineStart..lineEnd - 1].Trim()
-        if line = marker then
-            found <- true
-        else
-            bodyBuf.Append(s.Source.[lineStart..lineEnd - 1]) |> ignore
-            bodyBuf.Append('\n') |> ignore
-    if not found then
-        let span = { File = s.File; Line = startLine; Column = startCol; Offset = startOffset; Length = s.Pos - startOffset }
-        addError s (UnterminatedHeredoc (marker, span))
-    RawStringLit (bodyBuf.ToString())
+    while not found && pos < src.Length do
+        let lineEnd = match src.IndexOf('\n', pos) with -1 -> src.Length | i -> i
+        let line = src.Substring(pos, lineEnd - pos).TrimEnd('\r')
+        if line.Trim() = marker then found <- true
+        else bodyBuf.Append(line).Append('\n') |> ignore
+        pos <- min src.Length (lineEnd + 1)
+    let span = { File = s.File; Line = startLine; Column = startCol; Offset = startOffset; Length = s.Pos - startOffset }
+    if not found then addError s (UnterminatedHeredoc (marker, span))
+    let body = if squiggly then dedent (bodyBuf.ToString()) else bodyBuf.ToString()
+    // dedent keeps the final newline's empty line as ""; restore exact trailing newline
+    let body = if body.EndsWith("\n") then body else body + (if bodyBuf.Length > 0 then "\n" else "")
+    let kind = if noInterp then RawStringLit body else StringLit (segmentize s body span)
+    kind, pos
 
 // ---------------------------------------------------------------------------
 // Numeric literals
@@ -307,6 +364,23 @@ let private readNumeric (s: LexerState) startPos startLine startCol : TokenKind 
         | ValueSome c when isValidDigit c -> buf.Append(c) |> ignore; advance s; readDigits ()
         | _ -> ()
     readDigits ()
+    // Type suffix: u, L, UL (integers); f, d, m (any decimal literal)
+    let readSuffix (isFloat: bool) =
+        let isSuffixEnd i =
+            match peek s i with
+            | ValueSome c -> not (isIdentCont c)
+            | ValueNone -> true
+        let take n (text: string) = (for _ in 1..n do advance s); text
+        let c0 = current s |> ValueOption.map Char.ToLowerInvariant
+        let c1 = next s |> ValueOption.map Char.ToLowerInvariant
+        match c0, c1 with
+        | ValueSome 'u', ValueSome 'l' when not isFloat && isSuffixEnd 2 -> take 2 "UL"
+        | ValueSome 'u', _ when not isFloat && isSuffixEnd 1 -> take 1 "u"
+        | ValueSome 'l', _ when not isFloat && isSuffixEnd 1 -> take 1 "L"
+        | ValueSome 'f', _ when radix = 10 && isSuffixEnd 1 -> take 1 "f"
+        | ValueSome 'd', _ when radix = 10 && isSuffixEnd 1 -> take 1 "d"
+        | ValueSome 'm', _ when radix = 10 && isSuffixEnd 1 -> take 1 "m"
+        | _ -> ""
     // Float?
     let isFloat =
         radix = 10 &&
@@ -324,19 +398,21 @@ let private readNumeric (s: LexerState) startPos startLine startCol : TokenKind 
             | _ -> ()
             readDigits ()
         | _ -> ()
-        // Optional 'f' suffix (means Float32, but we store as float64 in the token)
-        match current s with ValueSome 'f' -> advance s | _ -> ()
+        let suffix = readSuffix true
         let span = spanFrom s startPos startLine startCol
         match Double.TryParse(buf.ToString(), Globalization.NumberStyles.Float, Globalization.CultureInfo.InvariantCulture) with
-        | true, v  -> FloatLit v
+        | true, v  -> if suffix = "" then FloatLit v else SuffixedNumLit (buf.ToString(), suffix)
         | false, _ -> addError s (InvalidNumericLiteral (buf.ToString(), span)); IntLit 0L
     else
+        let suffix = readSuffix false
         let span = spanFrom s startPos startLine startCol
         let text = buf.ToString()
         if text.Length = 0 then
             addError s (InvalidNumericLiteral ("", span)); IntLit 0L
         else
-            try IntLit (Convert.ToInt64(text, radix))
+            try
+                let v = Convert.ToUInt64(text, radix)
+                if suffix = "" then IntLit (int64 v) else SuffixedNumLit (string v, suffix)
             with _ ->
                 addError s (InvalidNumericLiteral (text, span)); IntLit 0L
 
@@ -374,7 +450,7 @@ let private readRegex (s: LexerState) startSpan : TokenKind =
     let pat = System.Text.StringBuilder()
     let rec loop () =
         match current s with
-        | ValueNone | ValueSome '\n' ->
+        | ValueNone ->
             addError s (UnterminatedRegex startSpan)
         | ValueSome '/' ->
             advance s
@@ -448,11 +524,11 @@ let private readIdent (s: LexerState) (firstChar: char) : TokenKind =
 
 /// After emitting this kind of token, a following newline IS significant (statement end).
 let private endsStatement = function
-    | Ident _ | IntLit _ | FloatLit _ | StringLit _ | RawStringLit _ | CharLit _
+    | Ident _ | IntLit _ | FloatLit _ | SuffixedNumLit _ | StringLit _ | RawStringLit _ | CharLit _
     | SymbolLit _ | RegexLit _ | TrueLit | FalseLit | NilLit
     | KwEnd | KwBreak | KwNext | KwReturn | KwRetry | KwSelf | KwSuper | KwNew
     | RParen | RBracket | RBrace
-    | KwTrue | KwFalse | KwNil -> true
+    | KwTrue | KwFalse | KwNil | KwRaise | KwYield | KwRedo -> true
     | _ -> false
 
 // ---------------------------------------------------------------------------
@@ -466,6 +542,9 @@ let tokenise (source: string) (file: string) : Token list * LexerError list =
     let tokens = System.Collections.Generic.List<Token>()
     let mutable lastKind : TokenKind option = None
     let mutable bracketDepth = 0
+    // Heredoc bodies on the current line: where the next body starts, and where
+    // lexing resumes once the header line's newline is reached.
+    let mutable heredocResume : int option = None
 
     let emit kind =
         let span = { File = file; Line = s.Line; Column = s.Col; Offset = s.Pos; Length = 0 }
@@ -508,6 +587,12 @@ let tokenise (source: string) (file: string) : Token list * LexerError list =
                 let span = spanFrom s startPos startLine startCol
                 emitSpanned Newline span
             | _ -> ()
+            match heredocResume with
+            | Some resume ->
+                // Skip over the heredoc bodies that followed this line
+                while s.Pos < resume do advance s
+                heredocResume <- None
+            | None -> ()
 
         // --- Line continuation ---
         | ValueSome '\\' when next s = ValueSome '\n' ->
@@ -533,8 +618,21 @@ let tokenise (source: string) (file: string) : Token list * LexerError list =
         // --- Heredoc ---
         | ValueSome '<' when next s = ValueSome '<' ->
             advance s; advance s  // consume <<
-            if current s = ValueSome '~' || (current s = ValueSome '\'' || current s |> function ValueSome c -> isIdentStart c | _ -> false) then
-                mk (readHeredoc s startLine startCol startPos)
+            let startsHeredoc =
+                match current s, next s with
+                | ValueSome '~', ValueSome c -> c = '\'' || isIdentStart c
+                | _ -> false
+            if startsHeredoc then
+                let bodyStart =
+                    match heredocResume with
+                    | Some r -> r
+                    | None ->
+                        match s.Source.IndexOf('\n', s.Pos) with
+                        | -1 -> s.Source.Length
+                        | i -> i + 1
+                let kind, resume = readHeredoc s bodyStart startLine startCol startPos
+                heredocResume <- Some resume
+                mk kind
             else
                 // It's a << operator, not a heredoc
                 match current s with
@@ -547,7 +645,16 @@ let tokenise (source: string) (file: string) : Token list * LexerError list =
             let isRegexContext =
                 match lastKind with
                 | None -> true
-                | Some (Ident _ | IntLit _ | FloatLit _ | RParen | RBracket | RBrace) -> false
+                | Some (Ident _ | KwSelf) ->
+                    // `puts /re/` — after an identifier, a slash preceded by a space and
+                    // not followed by one starts a regex; `a / b` and `a/b` divide.
+                    let spaceBefore = startPos > 0 && (s.Source.[startPos - 1] = ' ' || s.Source.[startPos - 1] = '\t')
+                    let spaceAfter =
+                        match next s with
+                        | ValueSome ' ' | ValueSome '=' -> true
+                        | _ -> false
+                    spaceBefore && not spaceAfter
+                | Some (IntLit _ | FloatLit _ | SuffixedNumLit _ | RParen | RBracket | RBrace | StringLit _ | RawStringLit _ | CharLit _ | KwEnd) -> false
                 | Some _ -> true
             if isRegexContext then
                 advance s
@@ -704,6 +811,7 @@ let tokenise (source: string) (file: string) : Token list * LexerError list =
                 advance s
                 match current s with ValueSome '.' -> advance s; mk DotDotDot | _ -> mk DotDot
             | _ -> mk Dot
+        | ValueSome '?' -> advance s; mk QuestionMark
         | ValueSome '(' -> advance s; mk LParen
         | ValueSome ')' -> advance s; mk RParen
         | ValueSome '[' -> advance s; mk LBracket
