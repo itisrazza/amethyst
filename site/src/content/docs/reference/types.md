@@ -214,6 +214,11 @@ def nothing: Nil   # returns nil
 end
 ```
 
+Since a `Nil` return carries no information, a method declared as returning `Nil` —
+including one whose return type is omitted — compiles to `void` in IL. C# callers see
+a `void` method; Amethyst callers get `nil`. Nullable returns such as `String?` are
+ordinary return values and are not affected.
+
 `Nil` is the second half of nullable types — `String?` is shorthand for `String | Nil`.
 
 ### `Void`

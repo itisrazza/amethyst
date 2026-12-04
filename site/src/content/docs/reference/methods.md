@@ -38,7 +38,7 @@ An empty method body implicitly returns `nil`.
 
 **Public, protected, and internal methods** — the return type is never inferred.
 Omitting the annotation declares `Nil`: the method returns `nil` whatever its last
-expression is. This is idiomatic for methods that exist for side effects:
+expression is, and compiles to `void` in IL (see [`Nil`](types.md#nil)). This is idiomatic for methods that exist for side effects:
 
 ```amethyst
 def log(message: String)   # return type is Nil — no annotation needed
